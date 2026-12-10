@@ -1,0 +1,82 @@
+# Deploying Clask
+
+One host, Docker Compose. Services: `postgres`, `migrate` (runs once per `up`), `app`, `worker`, `reverb`, `caddy`.
+
+## First deploy
+
+1. Point a DNS A record at the host. Open ports 80 and 443.
+2. `cp .env.production.example .env.production`, then fill every `<placeholder>`:
+   - `APP_KEY`: `docker compose run --rm --no-deps app key:generate --show`
+   - `CLASK_DOMAIN` (bare hostname, Caddy gets a Let's Encrypt certificate for it) and `APP_URL=https://<domain>`
+   - `POSTGRES_PASSWORD`, and the same password inside `DATABASE_URL`
+   - `REVERB_APP_KEY`, `REVERB_APP_SECRET`: `openssl rand -hex 16`
+3. `docker compose up -d --build`
+4. Create the workspace and first admin (once):
+   ```sh
+   docker compose exec app /app/clask workspace:init "Acme" "Ada Lovelace" ada@example.com
+   ```
+   It prompts for the password. For automation set `CLASK_ADMIN_PASSWORD` in the exec environment (`-e`).
+5. Invite people: `docker compose exec app /app/clask invite:create bob@example.com` prints a link valid for 7 days, single use, bound to that email.
+
+`workspace:init` refuses to run when a workspace exists (one workspace per instance).
+
+## Environment
+
+| Variable | Purpose |
+| --- | --- |
+| `APP_KEY` | Signs cookies and sessions. Rotating it signs everyone out. |
+| `APP_URL`, `CLASK_DOMAIN` | Public URL; also the only `Host` the app answers in production. |
+| `DATABASE_URL`, `POSTGRES_*` | Database connection and the Postgres container's credentials. |
+| `REVERB_APP_ID/KEY/SECRET` | Realtime credentials. The key is exposed to browsers; the secret never leaves the server. |
+| `REVERB_HOST/PORT/SCHEME` | Where `app` and `worker` publish to Reverb inside the compose network (`reverb:8080`). Browsers use the page origin; Caddy forwards `/app/*` to Reverb. |
+| `SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION` | All `database`: no Redis needed. |
+
+`reverb:8080` and `app:8000` are not published to the host. Only Caddy listens publicly.
+
+## Backup and restore
+
+State lives in two volumes: `pgdata` (everything today) and `uploads` (`/app/storage/app`, empty until file uploads ship).
+
+```sh
+# backup
+docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip > clask-$(date +%F).sql.gz
+docker run --rm -v clask_uploads:/data -v "$PWD":/out alpine tar czf /out/uploads-$(date +%F).tgz -C /data .
+
+# restore into a fresh stack (stop writers first)
+docker compose stop app worker reverb caddy
+gunzip -c clask-2026-01-01.sql.gz | docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose up -d
+```
+
+Restore into an empty database: drop and recreate it first (`dropdb` / `createdb`) or the import collides with existing rows. The volume name prefix (`clask_`) is the compose project name; check `docker volume ls`.
+
+## Upgrade
+
+`git pull && docker compose up -d --build`. `migrate` runs before `app`, `worker` and `reverb` start. The framework is pinned in `docs/framework-pin.md`; do not bump it casually (0.x).
+
+## Footprint (measured)
+
+Measured on Docker Desktop (arm64) after `docker compose up`, one seeded workspace, two idle browser tabs:
+
+| | |
+| --- | --- |
+| Image `clask:latest` (app, worker, reverb, migrate share it) | 193 MB |
+| `app` | 33 MiB RAM |
+| `worker` | 16 MiB |
+| `reverb` | 16 MiB |
+| `caddy` | 29 MiB |
+| `postgres` | 29 MiB |
+| **Total idle** | **~122 MiB** |
+
+Postgres restart (verified): `app`, `worker` and `reverb` keep running (no container restarts); a signed-in session posts again after Postgres is back.
+
+## Local ports
+
+Set `CLASK_HTTP_PORT` / `CLASK_HTTPS_PORT` (defaults 80/443) when something else already owns them.
+
+## Known limits
+
+- Reverb runs as one process with in-memory state: no horizontal scaling and connected clients reconnect on restart (the UI backfills missed messages). Fine for the intended ≤100 users.
+- Broadcasts are published synchronously from the request; if Reverb is down the message is still saved and a warning is logged.
+- No email: invites are links you hand over yourself.
+- Uploads are not implemented yet; the `uploads` volume is reserved.

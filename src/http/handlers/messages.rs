@@ -97,6 +97,7 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, mut message: Mess
 // The row is already saved; failing the request would make the client resend and duplicate...
 async fn publish(dispatch: impl Future<Output = laravel::Result<()>>) {
     if let Err(error) = dispatch.await {
-        tracing::warn!(%error, "message broadcast failed");
+        let cause = error.chain().map(ToString::to_string).collect::<Vec<_>>().join(": ");
+        tracing::warn!(cause, "message broadcast failed");
     }
 }

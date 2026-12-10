@@ -1,0 +1,11 @@
+.git
+.superpowers
+.env*
+target
+node_modules
+public/build
+public/hot
+storage/logs/*
+tests
+docs
+docker-compose*.yml

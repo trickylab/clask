@@ -82,3 +82,10 @@ async fn presence_and_unregistered_channels_are_not_subscribable(app: Applicatio
 
     Ok(())
 }
+
+#[laravel::test]
+async fn pages_carry_the_reverb_key_for_echo(app: Application) {
+    app.get("/login")
+        .await
+        .assert_see(r#"name="reverb-key" content="test-key""#);
+}

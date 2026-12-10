@@ -1,4 +1,5 @@
 mod inspire;
+mod workspace;
 
 use laravel::schedule::{self, Schedule};
 
