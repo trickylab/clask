@@ -1,7 +1,8 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia, model};
 
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
 use crate::routes;
 
@@ -17,7 +18,6 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing
                 .web(routes::web::routes)
-                .api(routes::api::routes)
                 .channels(routes::channels::routes)
                 .health("/up");
         })
@@ -33,10 +33,11 @@ pub fn configure() -> ApplicationBuilder {
             );
         })
         .with_middleware(|middleware, _| {
+            // Docker assigns compose networks from 172.16/12 or 192.168/16 depending on the host; the app port is not published.
             middleware.trust_proxies(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]);
+            middleware.replace(TrimStrings::except(["body"]));
             middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
+                web.append(inertia::middleware(HandleInertiaRequests));
             });
         })
 }

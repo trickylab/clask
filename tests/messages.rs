@@ -270,3 +270,21 @@ async fn only_author_or_workspace_admin_may_delete(app: Application) -> laravel:
 
     Ok(())
 }
+
+#[laravel::test]
+async fn leading_whitespace_in_a_body_survives(app: Application) -> laravel::Result<()> {
+    let room = support::room().await?;
+    let body = "    indented()\n  code";
+
+    let response = app
+        .post("/channels/general/messages")
+        .acting_as(&room.member)
+        .json(json!({ "body": body }))
+        .await;
+
+    response.assert_created();
+    let json = response.json();
+    assert_eq!(json["body"], body);
+
+    Ok(())
+}

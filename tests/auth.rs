@@ -174,15 +174,24 @@ async fn register_creates_user_and_membership(app: Application) -> laravel::Resu
 async fn second_registration_with_same_invite_is_rejected(app: Application) -> laravel::Result<()> {
     let (workspace, admin) = workspace_with_admin().await?;
     let invite = invite_for(&workspace, &admin, "new@example.com", 24, false).await?;
-    let form = [
-        ("token", invite.token.as_str()),
-        ("name", "New Person"),
-        ("email", "new@example.com"),
-        ("password", "correct-horse-battery"),
-    ];
+    let register = |email: &'static str| {
+        [
+            ("token", invite.token.clone()),
+            ("name", "New Person".to_owned()),
+            ("email", email.to_owned()),
+            ("password", "correct-horse-battery".to_owned()),
+        ]
+    };
 
-    app.post("/register").form(form).await.assert_redirect_to("/");
-    app.post("/register").form(form).await.assert_invalid(&["email"]);
+    app.post("/register")
+        .form(register("new@example.com"))
+        .await
+        .assert_redirect_to("/");
+    // A different email isolates the token check from the unique-email rule.
+    app.post("/register")
+        .form(register("other@example.com"))
+        .await
+        .assert_invalid(&["token"]);
 
     app.assert_database_count("users", 2).await;
 

@@ -6,6 +6,9 @@ use crate::models::{Channel, Invite, User, Workspace, WorkspaceMember};
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
+    // Known demo credentials; production onboarding is `workspace:init`.
+    laravel::abort_if(laravel::config().app.env.is_production(), 403)?;
+
     let admin = create!(User {
         name: "Admin",
         email: "admin@clask.test",

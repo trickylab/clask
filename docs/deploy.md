@@ -9,7 +9,7 @@ One host, Docker Compose. Services: `postgres`, `migrate` (runs once per `up`), 
    - `APP_KEY`: `docker compose run --rm --no-deps app key:generate --show`
    - `CLASK_DOMAIN` (bare hostname, Caddy gets a Let's Encrypt certificate for it) and `APP_URL=https://<domain>`
    - `POSTGRES_PASSWORD`, and the same password inside `DATABASE_URL`
-   - `REVERB_APP_KEY`, `REVERB_APP_SECRET`: `openssl rand -hex 16`
+   - `REVERB_APP_KEY`, `REVERB_APP_SECRET`: `openssl rand -hex 16`; `REVERB_APP_ALLOWED_ORIGINS` = your domain
 3. `docker compose up -d --build`
 4. Create the workspace and first admin (once):
    ```sh
@@ -76,6 +76,7 @@ Set `CLASK_HTTP_PORT` / `CLASK_HTTPS_PORT` (defaults 80/443) when something else
 
 ## Known limits
 
+- Reverb publishes are capped by `REVERB_MAX_REQUEST_SIZE`; the example sets 100000 so a 10,000-character message still broadcasts. Without it, long messages save but do not reach other users live.
 - Reverb runs as one process with in-memory state: no horizontal scaling and connected clients reconnect on restart (the UI backfills missed messages). Fine for the intended ≤100 users.
 - Broadcasts are published synchronously from the request; if Reverb is down the message is still saved and a warning is logged.
 - No email: invites are links you hand over yourself.

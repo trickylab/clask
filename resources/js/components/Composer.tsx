@@ -47,7 +47,7 @@ export default function Composer({ channelName, onSent }: Props) {
                 placeholder={`Message #${channelName}`}
                 onChange={(event) => setBody(event.target.value)}
                 onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.shiftKey) {
+                    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                         event.preventDefault();
                         void send();
                     }
