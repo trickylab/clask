@@ -3,7 +3,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::create;
 use laravel::prelude::*;
 
-use crate::models::{Channel, ChannelMember, ChannelPolicy, User, Workspace};
+use crate::models::{Channel, ChannelMember, ChannelPolicy, Message, MessageView, User, Workspace};
 
 #[laravel::input(fills = Channel)]
 #[validate(authenticated)]
@@ -19,10 +19,15 @@ pub async fn show(Authenticated(user): Authenticated<User>, channel: Channel) ->
     user.authorize(ChannelPolicy::view, &channel).await?;
 
     let is_member = channel.has_member(&user).await?;
+    let messages: Vec<MessageView> = Message::page(channel.id, None, Message::PAGE_SIZE)
+        .await?
+        .iter()
+        .map(|message| message.view(&message.user))
+        .collect();
 
     Ok(inertia::render(
         "channels/Show",
-        props! { channel => &channel, isMember => is_member },
+        props! { channel => &channel, isMember => is_member, messages => messages },
     ))
 }
 

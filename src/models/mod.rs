@@ -9,7 +9,7 @@ mod workspace_member;
 pub use channel::{Channel, ChannelPolicy};
 pub use channel_member::ChannelMember;
 pub use invite::{Invite, validate_invite};
-pub use message::Message;
+pub use message::{Message, MessagePolicy, MessageView};
 pub use user::{User, UserFactory};
 pub use workspace::Workspace;
 pub use workspace_member::WorkspaceMember;
