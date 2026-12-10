@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import Composer from '../../components/Composer';
 import MessageList from '../../components/MessageList';
+import AppShell from '../../layouts/AppShell';
 import { useChannelRealtime } from '../../hooks/useChannelRealtime';
 import { api } from '../../lib/api';
 import { mergeById } from '../../lib/messages';
@@ -40,9 +41,9 @@ export default function Show({ channel, isMember, messages: newestFirst }: Props
     }
 
     return (
-        <div className="flex h-screen flex-col bg-neutral-950 text-neutral-100">
+        <div className="flex min-h-0 flex-1 flex-col">
             <Head title={`#${channel.name}`} />
-            <header className="border-b border-neutral-800 px-4 py-3">
+            <header className="border-b border-neutral-800 py-3 pr-4 pl-14 md:pl-4">
                 <h1 className="font-semibold">#{channel.name}</h1>
                 {channel.topic && <p className="text-sm text-neutral-400">{channel.topic}</p>}
             </header>
@@ -78,3 +79,5 @@ export default function Show({ channel, isMember, messages: newestFirst }: Props
         </div>
     );
 }
+
+Show.layout = (page: React.ReactNode) => <AppShell>{page}</AppShell>;
