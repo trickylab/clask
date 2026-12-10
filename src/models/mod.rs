@@ -1,11 +1,13 @@
 mod channel;
+mod channel_member;
 mod invite;
 mod message;
 mod user;
 mod workspace;
 mod workspace_member;
 
-pub use channel::Channel;
+pub use channel::{Channel, ChannelPolicy};
+pub use channel_member::ChannelMember;
 pub use invite::{Invite, validate_invite};
 pub use message::Message;
 pub use user::{User, UserFactory};

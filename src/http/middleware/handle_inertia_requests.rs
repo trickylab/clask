@@ -1,13 +1,31 @@
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
+use serde_json::json;
+
+use crate::models::{Channel, User, Workspace};
 
 pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        let user: Option<User> = request.user().await?;
+        let (channels, workspace) = match &user {
+            Some(user) => (
+                Channel::visible_to(user).await?,
+                Workspace::for_member(user).await?.map(|workspace| workspace.name),
+            ),
+            None => (Vec::new(), None),
+        };
+
         Ok(props! {
             name => laravel::config().app.name.clone(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
+            user => user.map(|user| json!({ "id": user.id, "name": user.name })),
+            workspace => workspace,
+            channels => channels
+                .iter()
+                .map(|channel| json!({ "id": channel.id, "name": channel.name, "isPrivate": channel.is_private }))
+                .collect::<Vec<_>>(),
         })
     }
 

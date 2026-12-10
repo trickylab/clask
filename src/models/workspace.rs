@@ -1,6 +1,8 @@
 use laravel::model::model;
 use laravel::time::Timestamp;
 
+use crate::models::{User, WorkspaceMember};
+
 #[model]
 pub struct Workspace {
     pub id: u64,
@@ -9,4 +11,18 @@ pub struct Workspace {
     pub created_by: u64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl Workspace {
+    pub async fn for_member(user: &User) -> laravel::Result<Option<Workspace>> {
+        let joined = WorkspaceMember::query()
+            .filter(WorkspaceMember::user_id.eq(user.id))
+            .select_column(WorkspaceMember::workspace_id);
+
+        Workspace::query()
+            .filter(Workspace::id.is_in(joined))
+            .order_by(Workspace::id)
+            .first()
+            .await
+    }
 }

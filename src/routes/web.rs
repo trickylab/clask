@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{home, registrations, sessions};
+use crate::http::handlers::{channel_members, channels, home, registrations, sessions};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -19,6 +19,9 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.get("/", home::show);
         route.post("/logout", sessions::destroy);
+        route.post("/channels", channels::store);
+        route.get("/channels/{channel:name}", channels::show);
+        route.post("/channels/{channel:name}/members", channel_members::store);
     });
 
     route.fallback(async || laravel::abort(404));

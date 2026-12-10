@@ -1,5 +1,8 @@
+use laravel::auth::{Access, policy};
 use laravel::model::model;
 use laravel::time::Timestamp;
+
+use crate::models::{ChannelMember, User, WorkspaceMember};
 
 #[model]
 pub struct Channel {
@@ -13,4 +16,64 @@ pub struct Channel {
     pub archived_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl Channel {
+    pub async fn visible_to(user: &User) -> laravel::Result<Vec<Channel>> {
+        let workspaces = WorkspaceMember::query()
+            .filter(WorkspaceMember::user_id.eq(user.id))
+            .select_column(WorkspaceMember::workspace_id);
+        let joined = ChannelMember::query()
+            .filter(ChannelMember::user_id.eq(user.id))
+            .select_column(ChannelMember::channel_id);
+
+        Channel::query()
+            .filter(Channel::workspace_id.is_in(workspaces))
+            .filter(Channel::archived_at.is_null())
+            .filter(Channel::is_private.eq(false) | Channel::id.is_in(joined))
+            .order_by(Channel::name)
+            .get()
+            .await
+    }
+
+    pub async fn has_member(&self, user: &User) -> laravel::Result<bool> {
+        ChannelMember::query()
+            .filter(ChannelMember::channel_id.eq(self.id) & ChannelMember::user_id.eq(user.id))
+            .exists()
+            .await
+    }
+}
+
+pub struct ChannelPolicy;
+
+#[policy]
+impl ChannelPolicy {
+    pub async fn view(user: &User, channel: &Channel) -> laravel::Result<Access> {
+        if !Self::in_workspace(user, channel).await? {
+            return Ok(Access::deny("You do not have access to this channel."));
+        }
+
+        if channel.is_private && !channel.has_member(user).await? {
+            return Ok(Access::deny("You do not have access to this channel."));
+        }
+
+        Ok(Access::allow())
+    }
+
+    pub async fn join(user: &User, channel: &Channel) -> laravel::Result<Access> {
+        if channel.is_private {
+            return Ok(Access::deny("You can only join public channels."));
+        }
+
+        Self::view(user, channel).await
+    }
+}
+
+impl ChannelPolicy {
+    async fn in_workspace(user: &User, channel: &Channel) -> laravel::Result<bool> {
+        WorkspaceMember::query()
+            .filter(WorkspaceMember::workspace_id.eq(channel.workspace_id) & WorkspaceMember::user_id.eq(user.id))
+            .exists()
+            .await
+    }
 }
