@@ -1,34 +1,50 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Clask
 
-## About Laravel
+Self-hosted, Slack-like team chat for one small team (built for up to about 100 people).
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+- Invite-only registration, one workspace per instance
+- Public and private channels
+- Realtime messages (send, edit, delete) with reconnect backfill
+- Runs as one `docker compose up`: app, worker, Reverb (WebSockets), Postgres, Caddy
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+Built on [Laravel for Rust](https://laravel.com/rust) 0.3 (axum/tokio), Inertia + React + TypeScript + Tailwind, Postgres 16 and Reverb. The framework version is pinned in [`docs/framework-pin.md`](docs/framework-pin.md).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Not built yet: threads, reactions, mentions, unread counts, presence, direct messages, file uploads, search.
 
-## Learning Laravel
+## Deploy
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+See [`docs/deploy.md`](docs/deploy.md): environment, first admin (`workspace:init`), invites (`invite:create`), backups, upgrades, and measured footprint (about 122 MiB RAM idle).
 
-## Code of Conduct
+## Develop
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Requires Rust 1.99+, Node 22+, Docker.
 
-## Security Vulnerabilities
+```sh
+docker compose -f docker-compose.dev.yml up -d   # Postgres on 127.0.0.1:5433
+cp .env.example .env
+# In .env set:
+#   DATABASE_URL=postgres://clask:clask@127.0.0.1:5433/clask
+#   BROADCAST_CONNECTION=reverb
+#   REVERB_APP_ID=clask          (letters, digits, - and _ only)
+#   REVERB_APP_KEY, REVERB_APP_SECRET, VITE_REVERB_APP_KEY=<your own random strings>
+cargo run -- key:generate
+npm ci && npm run build
+cargo run -- migrate:fresh --seed                # demo data, development only
+cargo run -- reverb:start &                      # WebSockets on :8080
+cargo run -- serve                               # http://localhost:8000
+```
 
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+The seeder creates `admin@clask.test` / `password` and the invite token `demo-invite` (`/register?token=demo-invite`). It refuses to run when `APP_ENV=production`.
+
+Checks:
+
+```sh
+cargo test              # Rust feature and unit tests (needs the dev Postgres)
+npm test                # frontend unit tests
+cargo clippy --all-targets && npm run check && npm run types:check
+npx playwright test     # one e2e spec against a running compose stack, see docs/deploy.md
+```
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT. The project started from the Laravel for Rust application skeleton, so the license keeps the Laravel Holdings Inc. copyright notice.

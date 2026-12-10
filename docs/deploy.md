@@ -54,6 +54,20 @@ Restore into an empty database: drop and recreate it first (`dropdb` / `createdb
 
 `git pull && docker compose up -d --build`. `migrate` runs before `app`, `worker` and `reverb` start. The framework is pinned in `docs/framework-pin.md`; do not bump it casually (0.x).
 
+## End-to-end test
+
+One Playwright spec drives a real stack through Caddy: it creates an invite with the CLI, registers, joins `#general`, sends a message and checks that a second browser sees it within 2 seconds. It needs a fresh stack (the invite email and registration are single-use):
+
+```sh
+export COMPOSE_PROJECT_NAME=clask-e2e CLASK_HTTP_PORT=8081 CLASK_HTTPS_PORT=8444
+docker compose up -d --build
+export E2E_ADMIN_PASSWORD=$(openssl rand -hex 12)
+docker compose exec -T -e CLASK_ADMIN_PASSWORD="$E2E_ADMIN_PASSWORD" app /app/clask workspace:init Acme "Ada Lovelace" admin@example.com
+npx playwright install chromium
+E2E_PROJECT=clask-e2e npx playwright test
+docker compose down -v
+```
+
 ## Footprint (measured)
 
 Measured on Docker Desktop (arm64) after `docker compose up`, one seeded workspace, two idle browser tabs:
