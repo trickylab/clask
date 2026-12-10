@@ -39,6 +39,7 @@ function ChannelView({ channel, isMember, messages: newestFirst }: Props) {
         try {
             const newest = await api<Message[]>('GET', `/channels/${channel.name}/messages`);
             setMessages((current) => reconcile(current, newest, PAGE_SIZE));
+            setLoadError(false);
         } catch {
             setLoadError(true);
         }
