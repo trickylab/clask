@@ -21,7 +21,7 @@ pub struct Message {
     pub user: BelongsTo<User>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageView {
     pub id: u64,

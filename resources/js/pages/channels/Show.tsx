@@ -3,7 +3,9 @@ import { useState } from 'react';
 
 import Composer from '../../components/Composer';
 import MessageList from '../../components/MessageList';
+import { useChannelRealtime } from '../../hooks/useChannelRealtime';
 import { api } from '../../lib/api';
+import { mergeById } from '../../lib/messages';
 import type { Channel, Message } from '../../types';
 
 interface Props {
@@ -19,9 +21,21 @@ export default function Show({ channel, isMember, messages: newestFirst }: Props
     const [messages, setMessages] = useState<Message[]>(() => [...newestFirst].reverse());
     const [canLoadOlder, setCanLoadOlder] = useState(newestFirst.length === PAGE_SIZE);
 
+    const status = useChannelRealtime(channel.id, {
+        onCreated: (message) => setMessages((current) => mergeById(current, [message])),
+        onUpdated: (message) => setMessages((current) => mergeById(current, [message])),
+        onDeleted: (id) => setMessages((current) => current.filter((m) => m.id !== id)),
+        onReconnected: () => void backfill(),
+    });
+
+    async function backfill() {
+        const page = await api<Message[]>('GET', `/channels/${channel.name}/messages`);
+        setMessages((current) => mergeById(current, page));
+    }
+
     async function loadOlder() {
         const page = await api<Message[]>('GET', `/channels/${channel.name}/messages?before=${messages[0].id}`);
-        setMessages((current) => [...page.reverse(), ...current]);
+        setMessages((current) => mergeById(current, page));
         setCanLoadOlder(page.length === PAGE_SIZE);
     }
 
@@ -32,6 +46,11 @@ export default function Show({ channel, isMember, messages: newestFirst }: Props
                 <h1 className="font-semibold">#{channel.name}</h1>
                 {channel.topic && <p className="text-sm text-neutral-400">{channel.topic}</p>}
             </header>
+            {status !== 'connected' && (
+                <p role="status" className="bg-amber-900/40 px-4 py-1 text-xs text-amber-200">
+                    {status === 'connecting' ? 'Connecting…' : 'Reconnecting… messages may be delayed'}
+                </p>
+            )}
             <MessageList
                 messages={messages}
                 currentUserId={user.id}
@@ -43,7 +62,7 @@ export default function Show({ channel, isMember, messages: newestFirst }: Props
             {isMember ? (
                 <Composer
                     channelName={channel.name}
-                    onSent={(message) => setMessages((current) => [...current, message])}
+                    onSent={(message) => setMessages((current) => mergeById(current, [message]))}
                 />
             ) : (
                 <div className="border-t border-neutral-800 p-4">

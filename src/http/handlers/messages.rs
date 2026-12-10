@@ -2,7 +2,8 @@ use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 
-use crate::models::{Channel, Message, MessagePolicy, MessageView, User};
+use crate::events::{MessageCreated, MessageDeleted, MessageUpdated};
+use crate::models::{Channel, ChannelPolicy, Message, MessagePolicy, MessageView, User};
 
 #[laravel::input(fills = Message)]
 #[validate(authenticated)]
@@ -23,7 +24,7 @@ pub async fn index(
     channel: Channel,
     Query(history): Query<History>,
 ) -> laravel::Result<Json<Vec<MessageView>>> {
-    user.authorize(crate::models::ChannelPolicy::view, &channel).await?;
+    user.authorize(ChannelPolicy::view, &channel).await?;
 
     let messages = Message::page(channel.id, history.before, history.limit).await?;
 
@@ -46,7 +47,10 @@ pub async fn store(
     })
     .await?;
 
-    Ok(Created(message.view(&user)))
+    let view = message.view(&user);
+    publish(MessageCreated { message: view.clone() }.dispatch()).await;
+
+    Ok(Created(view))
 }
 
 pub async fn update(
@@ -63,7 +67,10 @@ pub async fn update(
     })
     .await?;
 
-    Ok(Json(message.view(&user)))
+    let view = message.view(&user);
+    publish(MessageUpdated { message: view.clone() }.dispatch()).await;
+
+    Ok(Json(view))
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, mut message: Message) -> laravel::Result<NoContent> {
@@ -75,5 +82,21 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, mut message: Mess
     })
     .await?;
 
+    publish(
+        MessageDeleted {
+            id: message.id,
+            channel_id: message.channel_id,
+        }
+        .dispatch(),
+    )
+    .await;
+
     Ok(NoContent)
+}
+
+// The row is already saved; failing the request would make the client resend and duplicate...
+async fn publish(dispatch: impl Future<Output = laravel::Result<()>>) {
+    if let Err(error) = dispatch.await {
+        tracing::warn!(%error, "message broadcast failed");
+    }
 }
