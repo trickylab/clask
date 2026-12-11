@@ -20,6 +20,36 @@ One host, Docker Compose. Services: `postgres`, `migrate` (runs once per `up`), 
 
 `workspace:init` refuses to run when a workspace exists (one workspace per instance).
 
+## Behind a Cloudflare Tunnel (no public ports)
+
+CI publishes `ghcr.io/trickylab/clask:latest` (linux/amd64) from every green `main`, so the host never builds Rust. The compose file stays generic; host-specific bits go in untracked files next to it:
+
+```sh
+# .env
+CLASK_IMAGE=ghcr.io/trickylab/clask:latest
+```
+
+```yaml
+# docker-compose.override.yml: Caddy joins the network `cloudflared` runs on, publishes nothing
+services:
+    caddy:
+        ports: !reset []
+        networks:
+            default:
+            tunnel:
+                aliases: [clask-caddy]
+networks:
+    tunnel:
+        name: <network cloudflared is on>
+        external: true
+```
+
+In `.env.production` set `APP_URL=https://<domain>` and `CLASK_DOMAIN=http://<domain>` (plain HTTP: Cloudflare terminates TLS). Cookies stay `Secure` because `APP_URL` is https.
+
+Tunnel ingress rule (dashboard: Networks, Connectors, the tunnel, Published application routes): hostname `<domain>`, service `http://clask-caddy:80`, no Host header override (the app only answers its own host). The Caddyfile trusts private ranges, so Cloudflare's `X-Forwarded-Proto` is kept.
+
+Deploy and upgrade: `docker compose pull && docker compose up -d`.
+
 ## Environment
 
 | Variable | Purpose |
@@ -52,7 +82,7 @@ Restore into an empty database: drop and recreate it first (`dropdb` / `createdb
 
 ## Upgrade
 
-`git pull && docker compose up -d --build`. `migrate` runs before `app`, `worker` and `reverb` start. The framework is pinned in `docs/framework-pin.md`; do not bump it casually (0.x).
+Built from source: `git pull && docker compose up -d --build`. With the published image: `docker compose pull && docker compose up -d`. `migrate` runs before `app`, `worker` and `reverb` start. The framework is pinned in `docs/framework-pin.md`; do not bump it casually (0.x).
 
 ## End-to-end test
 
