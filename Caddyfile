@@ -1,3 +1,10 @@
+{
+	servers {
+		# Behind a tunnel or load balancer on a private network: keep its X-Forwarded-Proto/For instead of overwriting them.
+		trusted_proxies static private_ranges
+	}
+}
+
 {$CLASK_DOMAIN:localhost} {
 	encode zstd gzip
 

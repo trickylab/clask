@@ -2,7 +2,7 @@
 # Configure with .env.production (copy .env.production.example); see docs/deploy.md.
 x-app: &app
     build: .
-    image: clask:latest
+    image: ${CLASK_IMAGE:-clask:latest}
     restart: unless-stopped
     env_file: .env.production
     depends_on:
@@ -48,8 +48,8 @@ services:
         restart: unless-stopped
         env_file: .env.production
         ports:
-            - '${CLASK_HTTP_PORT:-80}:80'
-            - '${CLASK_HTTPS_PORT:-443}:443'
+            - '${CLASK_BIND:-0.0.0.0}:${CLASK_HTTP_PORT:-80}:80'
+            - '${CLASK_BIND:-0.0.0.0}:${CLASK_HTTPS_PORT:-443}:443'
         volumes:
             - ./Caddyfile:/etc/caddy/Caddyfile:ro
             - caddy_data:/data

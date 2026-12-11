@@ -77,6 +77,48 @@ jobs:
 
             - name: Unit tests
               run: npm test
+              env:
+                  # vp test loads vite.config.ts; laravel-vite-plugin refuses to start in CI unless told this is not an HMR server.
+                  LARAVEL_BYPASS_ENV_CHECK: '1'
 
             - name: Build assets
               run: npm run build
+
+    image:
+        name: Publish image
+        needs: [rust, frontend]
+        # Only a green main publishes; pull requests never get package write access.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: write
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: docker/setup-buildx-action@v4
+
+            - uses: docker/login-action@v4
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+
+            - id: meta
+              uses: docker/metadata-action@v6
+              with:
+                  images: ghcr.io/${{ github.repository }}
+                  tags: |
+                      type=raw,value=latest
+                      type=sha
+
+            # ponytail: amd64 only (the production host is x86_64); add arm64 here when a second target exists.
+            - uses: docker/build-push-action@v7
+              with:
+                  context: .
+                  platforms: linux/amd64
+                  push: true
+                  tags: ${{ steps.meta.outputs.tags }}
+                  labels: ${{ steps.meta.outputs.labels }}
+                  cache-from: type=gha
+                  cache-to: type=gha,mode=max

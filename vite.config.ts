@@ -26,6 +26,10 @@ export default defineConfig({
         react(),
         tailwindcss(),
     ]),
+    test: {
+        // Playwright owns tests/e2e; vitest only runs the frontend unit tests.
+        include: ['resources/js/**/*.test.ts'],
+    },
     server: {
         host: 'localhost',
         // The app writes to storage/ and Cargo to target/: neither is a change to the frontend.
