@@ -1,9 +1,10 @@
 use laravel::db;
 use laravel::inertia::{self, Page, props};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
 
 use crate::models::{Channel, ChannelMember, ChannelPolicy, Message, MessageView, User, Workspace};
+use serde_json::{Value, json};
 
 #[laravel::input(fills = Channel)]
 #[validate(authenticated)]
@@ -15,10 +16,33 @@ pub struct NewChannel {
     is_private: bool,
 }
 
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ChannelTopic {
+    #[validate(max_length(250))]
+    topic: Option<String>,
+}
+
+pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
+    let mut browse: Vec<Value> = Vec::new();
+    for channel in Channel::browsable_by(&user).await? {
+        browse.push(json!({
+            "id": channel.id,
+            "name": channel.name,
+            "topic": channel.topic,
+            "memberCount": channel.member_count().await?,
+            "isMember": channel.has_member(&user).await?,
+        }));
+    }
+
+    Ok(inertia::render("channels/Index", props! { browse }))
+}
+
 pub async fn show(Authenticated(user): Authenticated<User>, channel: Channel) -> laravel::Result<Page> {
     user.authorize(ChannelPolicy::view, &channel).await?;
 
     let is_member = channel.has_member(&user).await?;
+    let members = channel.members().await?;
     let messages: Vec<MessageView> = Message::page(channel.id, None, Message::PAGE_SIZE)
         .await?
         .iter()
@@ -27,7 +51,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, channel: Channel) ->
 
     Ok(inertia::render(
         "channels/Show",
-        props! { channel => &channel, isMember => is_member, messages => messages },
+        props! { channel => &channel, isMember => is_member, messages => messages, channelMembers => members },
     ))
 }
 
@@ -56,4 +80,20 @@ pub async fn store(
     .await?;
 
     Ok(redirect!(show, &channel))
+}
+
+pub async fn update(
+    Authenticated(user): Authenticated<User>,
+    mut channel: Channel,
+    Valid(input): Valid<ChannelTopic>,
+) -> laravel::Result<Json<Channel>> {
+    user.authorize(ChannelPolicy::edit, &channel).await?;
+
+    let topic = input
+        .topic
+        .map(|topic| topic.trim().to_string())
+        .filter(|topic| !topic.is_empty());
+    update!(channel { topic: topic }).await?;
+
+    Ok(Json(channel))
 }

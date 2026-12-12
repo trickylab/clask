@@ -82,6 +82,29 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 </div>
 
                 <nav aria-label="Channels" className="flex-1 overflow-y-auto px-2 py-3">
+                    <ul className="mb-3">
+                        {[
+                            { href: '/channels', label: 'Browse channels', icon: 'hash' as const },
+                            { href: '/members', label: 'People', icon: 'users' as const },
+                            { href: '/settings', label: 'Settings', icon: 'settings' as const },
+                        ].map((item) => (
+                            <li key={item.href}>
+                                <Link
+                                    href={item.href}
+                                    aria-current={url === item.href ? 'page' : undefined}
+                                    onClick={() => setOpen(false)}
+                                    className={`flex h-7 items-center gap-2 rounded-md px-2 text-[15px] ${
+                                        url === item.href
+                                            ? 'bg-sidebar-active font-semibold text-white'
+                                            : 'text-sidebar-text hover:bg-sidebar-hover'
+                                    }`}
+                                >
+                                    <Icon name={item.icon} size={14} />
+                                    {item.label}
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
                     <p className="px-2 pb-1 text-sm font-medium text-sidebar-muted">Channels</p>
                     <ul>
                         {channels.map((channel) => {

@@ -2,7 +2,10 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{channel_members, channels, home, messages, registrations, sessions};
+use crate::http::handlers::{
+    channel_invitations, channel_members, channels, home, invites, members, messages, passwords, profiles,
+    registrations, sessions,
+};
 
 pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -19,9 +22,18 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.get("/", home::show);
         route.post("/logout", sessions::destroy);
+        route.get("/channels", channels::index);
         route.post("/channels", channels::store);
         route.get("/channels/{channel:name}", channels::show);
+        route.patch("/channels/{channel:name}", channels::update);
         route.post("/channels/{channel:name}/members", channel_members::store);
+        route.delete("/channels/{channel:name}/members", channel_members::destroy);
+        route.post("/channels/{channel:name}/invitations", channel_invitations::store);
+        route.get("/members", members::index);
+        route.post("/invites", invites::store);
+        route.get("/settings", passwords::show);
+        route.patch("/settings/profile", profiles::update);
+        route.put("/settings/password", passwords::update);
         route.get("/channels/{channel:name}/messages", messages::index);
         route.post("/channels/{channel:name}/messages", messages::store);
         route.patch("/messages/{message}", messages::update);

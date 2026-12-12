@@ -1,6 +1,11 @@
+pub mod channel_invitations;
 pub mod channel_members;
 pub mod channels;
 pub mod home;
+pub mod invites;
+pub mod members;
 pub mod messages;
+pub mod passwords;
+pub mod profiles;
 pub mod registrations;
 pub mod sessions;

@@ -36,6 +36,40 @@ impl Channel {
             .await
     }
 
+    pub async fn browsable_by(user: &User) -> laravel::Result<Vec<Channel>> {
+        let workspaces = WorkspaceMember::query()
+            .filter(WorkspaceMember::user_id.eq(user.id))
+            .select_column(WorkspaceMember::workspace_id);
+
+        Channel::query()
+            .filter(Channel::workspace_id.is_in(workspaces))
+            .filter(Channel::archived_at.is_null() & Channel::is_private.eq(false))
+            .order_by(Channel::name)
+            .get()
+            .await
+    }
+
+    pub async fn members(&self) -> laravel::Result<Vec<serde_json::Value>> {
+        let rows = ChannelMember::query()
+            .with(ChannelMember::user)
+            .filter(ChannelMember::channel_id.eq(self.id))
+            .order_by(ChannelMember::id)
+            .get()
+            .await?;
+
+        Ok(rows
+            .iter()
+            .map(|row| serde_json::json!({ "id": row.user_id, "name": row.user.name }))
+            .collect())
+    }
+
+    pub async fn member_count(&self) -> laravel::Result<u64> {
+        ChannelMember::query()
+            .filter(ChannelMember::channel_id.eq(self.id))
+            .count()
+            .await
+    }
+
     pub async fn has_member(&self, user: &User) -> laravel::Result<bool> {
         ChannelMember::query()
             .filter(ChannelMember::channel_id.eq(self.id) & ChannelMember::user_id.eq(user.id))
@@ -58,6 +92,22 @@ impl ChannelPolicy {
         }
 
         Ok(Access::allow())
+    }
+
+    pub async fn edit(user: &User, channel: &Channel) -> laravel::Result<Access> {
+        if channel.has_member(user).await? || WorkspaceMember::is_admin(channel.workspace_id, user.id).await? {
+            return Ok(Access::allow());
+        }
+
+        Ok(Access::deny("Join this channel to change it."))
+    }
+
+    pub async fn invite(user: &User, channel: &Channel) -> laravel::Result<Access> {
+        if channel.has_member(user).await? {
+            return Ok(Access::allow());
+        }
+
+        Ok(Access::deny("Join this channel to add people to it."))
     }
 
     pub async fn join(user: &User, channel: &Channel) -> laravel::Result<Access> {
