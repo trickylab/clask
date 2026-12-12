@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { api } from '../lib/api';
+import { isSubmitKey } from '../lib/keys';
 import type { Message } from '../types';
 import Icon from './Icon';
 
@@ -28,15 +29,18 @@ export default function Composer({ channelName, onSent }: Props) {
     async function send() {
         if (!body.trim() || sending) return;
 
+        const sent = body;
         setSending(true);
         setError(null);
         try {
-            onSent(await api<Message>('POST', `/channels/${channelName}/messages`, { body }));
-            setBody('');
+            onSent(await api<Message>('POST', `/channels/${channelName}/messages`, { body: sent }));
+            // Text typed while the request was in flight stays.
+            setBody((current) => (current === sent ? '' : current));
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Could not send');
         } finally {
             setSending(false);
+            field.current?.focus();
         }
     }
 
@@ -63,20 +67,15 @@ export default function Composer({ channelName, onSent }: Props) {
                     placeholder={`Message #${channelName}`}
                     onChange={(event) => setBody(event.target.value)}
                     onKeyDown={(event) => {
-                        if (
-                            event.key === 'Enter' &&
-                            !event.shiftKey &&
-                            !event.nativeEvent.isComposing &&
-                            event.keyCode !== 229
-                        ) {
+                        if (isSubmitKey(event)) {
                             event.preventDefault();
                             void send();
                         }
                     }}
-                    className="block w-full resize-none bg-transparent px-3 pt-3 pb-1 text-[15px] leading-[1.46] outline-none placeholder:text-ink-muted focus-visible:outline-none"
+                    className="block w-full resize-none bg-transparent px-3 pt-3 pb-1 text-base leading-[1.46] outline-none placeholder:text-ink-muted md:text-[15px] placeholder:text-ink-muted focus-visible:outline-none"
                 />
                 <div className="flex items-center justify-between px-2 pb-2">
-                    <p className="pl-1 text-xs text-ink-muted">
+                    <p className="hidden pl-1 text-xs text-ink-muted pointer-fine:block">
                         <kbd className="font-sans font-semibold">Shift + Enter</kbd> for a new line
                     </p>
                     <button

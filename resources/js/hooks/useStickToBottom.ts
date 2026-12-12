@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { Message } from '../types';
 
@@ -16,6 +16,7 @@ export function useStickToBottom(
     const first = useRef<{ id: number; offset: number } | null>(null);
     const last = useRef<number | null>(null);
     const mounted = useRef(false);
+    const pinned = useRef(true);
 
     const distanceFromBottom = () => {
         const el = ref.current;
@@ -25,11 +26,25 @@ export function useStickToBottom(
     const scrollToBottom = useCallback(() => {
         const el = ref.current;
         if (el) el.scrollTop = el.scrollHeight;
+        pinned.current = true;
         setUnseen(0);
     }, []);
 
     const onScroll = useCallback(() => {
-        if (distanceFromBottom() <= NEAR_BOTTOM_PX) setUnseen(0);
+        pinned.current = distanceFromBottom() <= NEAR_BOTTOM_PX;
+        if (pinned.current) setUnseen(0);
+    }, []);
+
+    // The composer growing a line shrinks this list; a reader sitting at the bottom stays at the bottom.
+    useEffect(() => {
+        const el = ref.current;
+        if (!el || typeof ResizeObserver === 'undefined') return;
+
+        const observer = new ResizeObserver(() => {
+            if (pinned.current) el.scrollTop = el.scrollHeight;
+        });
+        observer.observe(el);
+        return () => observer.disconnect();
     }, []);
 
     useLayoutEffect(() => {
@@ -56,9 +71,15 @@ export function useStickToBottom(
         }
 
         last.current = newestId;
-        const anchorEl = oldestId === null ? null : el.querySelector<HTMLElement>(`[data-message-id="${oldestId}"]`);
-        first.current = oldestId === null ? null : { id: oldestId, offset: anchorEl?.offsetTop ?? 0 };
     }, [messages, currentUserId]);
+
+    // Re-measured after every render: an error row above the list shifts the anchor without changing `messages`.
+    useLayoutEffect(() => {
+        const el = ref.current;
+        const oldestId = messages[0]?.id ?? null;
+        const anchorEl = oldestId === null ? null : el?.querySelector<HTMLElement>(`[data-message-id="${oldestId}"]`);
+        first.current = oldestId === null ? null : { id: oldestId, offset: anchorEl?.offsetTop ?? 0 };
+    });
 
     return { ref, unseen, scrollToBottom, onScroll };
 }

@@ -17,7 +17,7 @@ export default function Field({ label, name, error, ...input }: Props) {
                 name={name}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? `${name}-error` : undefined}
-                className="w-full rounded-md border border-line-strong bg-white px-3 py-2 text-[15px] outline-none focus:border-link focus:ring-1 focus:ring-link aria-invalid:border-danger"
+                className="w-full rounded-md border border-line-strong bg-white px-3 py-2 text-base outline-none focus:border-link md:text-[15px] focus:ring-1 focus:ring-link aria-invalid:border-danger"
                 {...input}
             />
             {error && (

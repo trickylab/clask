@@ -10,31 +10,36 @@ export type Block =
     | { type: 'codeblock'; text: string };
 
 const MARKERS: Record<string, 'bold' | 'italic' | 'strike'> = { '*': 'bold', _: 'italic', '~': 'strike' };
-const TRAILING_URL_PUNCTUATION = /[.,;:!?)\]}'"]+$/;
+const TRAILING_URL_PUNCTUATION = '.,;:!?)]}\'"';
 
 const isSpace = (char: string | undefined) => char === undefined || /\s/.test(char);
 const isWordChar = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
 
 // Slack-style markers need a boundary: an opener follows a space, `(` or another marker and precedes a non-space; a
 // closer follows a non-space and precedes a non-word character. That keeps `2 * 3` and `snake_case` literal.
+// Returns the closer index, or -(stop + 1) when the line ends at `stop` with none: no later opener on that line can
+// find one either, which keeps hostile bodies of unclosed markers linear.
 function findCloser(text: string, marker: string, from: number): number {
-    for (let j = from; j < text.length; j++) {
-        if (text[j] === '\n') return -1;
+    let j = from;
+    for (; j < text.length && text[j] !== '\n'; j++) {
         if (text[j] === marker && j > from && !isSpace(text[j - 1]) && !isWordChar(text[j + 1])) return j;
     }
-    return -1;
+    return -(j + 1);
 }
 
 function linkEnd(text: string, start: number): number {
-    if (!/^https?:\/\//.test(text.slice(start, start + 8))) return -1;
+    if (!/^https?:\/\//i.test(text.slice(start, start + 8))) return -1;
 
     let end = start;
     while (end < text.length && !isSpace(text[end])) end++;
-    const href = text.slice(start, end).replace(TRAILING_URL_PUNCTUATION, '');
+    while (end > start && TRAILING_URL_PUNCTUATION.includes(text[end - 1])) end--;
+    const href = text.slice(start, end);
 
     try {
         const url = new URL(href);
-        return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? start + href.length : -1;
+        const web = url.protocol === 'http:' || url.protocol === 'https:';
+        // `https://google.com@evil.com` would display one host and open another.
+        return web && url.hostname && !url.username && !url.password ? end : -1;
     } catch {
         return -1;
     }
@@ -47,6 +52,8 @@ function parseInline(text: string): Inline[] {
         if (buffer) out.push({ type: 'text', text: buffer });
         buffer = '';
     };
+
+    const noCloserUntil: Record<string, number> = {};
 
     let i = 0;
     while (i < text.length) {
@@ -81,14 +88,20 @@ function parseInline(text: string): Inline[] {
         }
 
         const kind = MARKERS[char];
-        if (kind && (isSpace(before) || before === '(' || before in MARKERS) && !isSpace(text[i + 1])) {
+        if (
+            kind &&
+            (isSpace(before) || before === '(' || before in MARKERS) &&
+            !isSpace(text[i + 1]) &&
+            i + 1 > (noCloserUntil[char] ?? -1)
+        ) {
             const close = findCloser(text, char, i + 1);
-            if (close !== -1) {
+            if (close >= 0) {
                 flush();
                 out.push({ type: kind, children: parseInline(text.slice(i + 1, close)) });
                 i = close + 1;
                 continue;
             }
+            noCloserUntil[char] = -close - 1;
         }
 
         buffer += char;

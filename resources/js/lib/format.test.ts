@@ -86,3 +86,17 @@ test('javascript and other schemes never become links', () => {
 test('markers never span a newline', () => {
     expect(inline('*a\nb*')).toEqual([t('*a\nb*')]);
 });
+
+test('an uppercase scheme still links', () => {
+    expect(inline('see HTTP://example.com now')[1]).toEqual({ type: 'link', href: 'HTTP://example.com' });
+});
+
+test('a url with credentials stays text, so a spoofed host is never a link', () => {
+    expect(inline('go https://google.com@evil.com now').some((node) => node.type === 'link')).toBe(false);
+});
+
+test('hostile unclosed markers parse in linear time', () => {
+    const started = performance.now();
+    for (const body of [' *a'.repeat(3300), '*a '.repeat(3300), '(*a '.repeat(2500), ' _a'.repeat(3300)]) parse(body);
+    expect(performance.now() - started).toBeLessThan(60);
+});

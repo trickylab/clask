@@ -81,7 +81,7 @@ function ChannelView({ channel, isMember, messages: newestFirst }: Props) {
                 </p>
             )}
             {loadError && (
-                <p role="alert" className="bg-[#fde8ec] px-5 py-1 text-sm text-danger">
+                <p role="alert" className="bg-danger-bg px-5 py-1 text-sm text-danger">
                     Could not load messages. Check your connection and try again.
                 </p>
             )}

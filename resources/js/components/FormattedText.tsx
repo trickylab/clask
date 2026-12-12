@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, memo, useMemo } from 'react';
 
 import { type Inline, parse } from '../lib/format';
 
@@ -29,7 +29,7 @@ function renderInline(nodes: Inline[]): ReactNode {
                         href={node.href}
                         target="_blank"
                         rel="noopener noreferrer nofollow"
-                        className="text-link hover:underline"
+                        className="text-link underline"
                     >
                         {node.href}
                     </a>
@@ -38,10 +38,12 @@ function renderInline(nodes: Inline[]): ReactNode {
     });
 }
 
-export default function FormattedText({ body }: { body: string }) {
+export default memo(function FormattedText({ body }: { body: string }) {
+    const blocks = useMemo(() => parse(body), [body]);
+
     return (
         <div className="text-[15px] leading-[1.46] break-words whitespace-pre-wrap">
-            {parse(body).map((block, index) => {
+            {blocks.map((block, index) => {
                 switch (block.type) {
                     case 'paragraph':
                         return <p key={index}>{renderInline(block.children)}</p>;
@@ -64,4 +66,4 @@ export default function FormattedText({ body }: { body: string }) {
             })}
         </div>
     );
-}
+});

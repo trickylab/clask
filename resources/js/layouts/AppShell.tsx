@@ -65,8 +65,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
             )}
 
             <aside
-                className={`on-dark fixed inset-y-0 left-0 z-40 flex w-65 shrink-0 flex-col bg-sidebar text-sidebar-text transition-transform duration-200 ease-out md:static md:translate-x-0 ${
-                    open ? 'translate-x-0' : '-translate-x-full'
+                className={`on-dark fixed inset-y-0 left-0 z-40 flex w-65 shrink-0 flex-col bg-sidebar text-sidebar-text transition-[transform,visibility] duration-200 ease-out md:visible md:static md:translate-x-0 ${
+                    open ? 'translate-x-0' : 'invisible -translate-x-full'
                 }`}
             >
                 <div className="flex h-12 items-center justify-between border-b border-sidebar-line px-4">
@@ -128,7 +128,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                 onChange={(event) => setName(event.target.value)}
                                 aria-invalid={error ? true : undefined}
                                 aria-describedby={error ? 'new-channel-error' : undefined}
-                                className="w-full rounded-md border border-sidebar-line bg-white px-2 py-1.5 text-sm text-ink outline-none placeholder:text-ink-muted"
+                                className="w-full rounded-md border border-sidebar-line bg-white px-2 py-1.5 text-base text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-white md:text-sm"
                             />
                             <label className="mt-2 flex items-center gap-2 text-sm">
                                 <input
