@@ -37,7 +37,7 @@ export default function Register({ token }: { token: string | null }) {
                         <button
                             type="submit"
                             disabled={processing}
-                            className="w-full rounded-md bg-violet-600 py-2 text-sm font-medium hover:bg-violet-500 disabled:opacity-60"
+                            className="w-full rounded-md bg-brand py-2.5 text-[15px] font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
                         >
                             {processing ? 'Creating account…' : 'Create account'}
                         </button>

@@ -10,4 +10,59 @@
     --font-sans:
         ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
+
+    /* Aubergine sidebar, light content pane. Text tokens keep 4.5:1 or better on the surface they sit on. */
+    --color-sidebar: #3f0e40;
+    --color-sidebar-hover: #350d36;
+    --color-sidebar-active: #1164a3;
+    --color-sidebar-line: #5c2a5d;
+    --color-sidebar-text: #e2d6e3;
+    --color-sidebar-muted: #c0aec2;
+    --color-brand: #4a154b;
+    --color-brand-hover: #611f69;
+    --color-ink: #1d1c1d;
+    --color-ink-muted: #616061;
+    --color-line: #e0e0e0;
+    --color-line-strong: #868686;
+    --color-wash: #f8f8f8;
+    --color-link: #1264a3;
+    --color-send: #007a5a;
+    --color-send-hover: #006b4f;
+    --color-danger: #c4143f;
+    --color-warn-bg: #fff4d6;
+    --color-warn-ink: #5c4300;
+}
+
+@layer base {
+    html {
+        background: #fff;
+        color: var(--color-ink);
+    }
+
+    ::selection {
+        background: #b6d4ee;
+        color: var(--color-ink);
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-link);
+        outline-offset: 1px;
+    }
+
+    .on-dark :focus-visible {
+        outline-color: #fff;
+    }
+
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: #c4c4c4 transparent;
+    }
+
+    .on-dark * {
+        scrollbar-color: #6b3f6c transparent;
+    }
+
+    button:not(:disabled) {
+        cursor: pointer;
+    }
 }

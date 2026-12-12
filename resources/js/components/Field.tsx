@@ -9,7 +9,7 @@ interface Props extends InputHTMLAttributes<HTMLInputElement> {
 export default function Field({ label, name, error, ...input }: Props) {
     return (
         <div className="mb-4">
-            <label htmlFor={name} className="mb-1 block text-sm text-neutral-300">
+            <label htmlFor={name} className="mb-1 block text-sm font-semibold">
                 {label}
             </label>
             <input
@@ -17,11 +17,11 @@ export default function Field({ label, name, error, ...input }: Props) {
                 name={name}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? `${name}-error` : undefined}
-                className="w-full rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-violet-500"
+                className="w-full rounded-md border border-line-strong bg-white px-3 py-2 text-[15px] outline-none focus:border-link focus:ring-1 focus:ring-link aria-invalid:border-danger"
                 {...input}
             />
             {error && (
-                <p id={`${name}-error`} role="alert" className="mt-1 text-sm text-red-400">
+                <p id={`${name}-error`} role="alert" className="mt-1 text-sm text-danger">
                     {error}
                 </p>
             )}
