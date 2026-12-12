@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use laravel::model::model;
+use laravel::storage;
 use laravel::time::Timestamp;
 use laravel::validation::invalid;
 use serde::Serialize;
@@ -32,6 +33,7 @@ pub struct AttachmentView {
 impl Attachment {
     pub const MAX_PER_MESSAGE: usize = 10;
     pub const MAX_KILOBYTES: u64 = 10_240;
+    pub const MAX_UNSENT: u64 = 20;
     pub const UNKNOWN_TYPE: &str = "application/octet-stream";
     // Only these are shown inline, and only because their bytes said so at upload. A browser can run anything else.
     const INLINE: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -50,9 +52,11 @@ impl Attachment {
         }
     }
 
-    // A name only ever shown back to people: no control characters, bounded length, never used as a path.
+    // A name only ever shown back to people: no control or bidi-override characters (`gnp.exe` must not read as
+    // `exe.png`), bounded length, never used as a path.
     pub fn clean_name(raw: &str) -> String {
-        let name: String = raw.chars().filter(|c| !c.is_control()).take(200).collect();
+        let bidi = |c: char| matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}');
+        let name: String = raw.chars().filter(|c| !c.is_control() && !bidi(*c)).take(200).collect();
         let name = name.trim();
 
         if name.is_empty() {
@@ -84,17 +88,46 @@ impl Attachment {
         Ok(())
     }
 
+    // Run inside the transaction that creates the message. Two sends racing for the same file both pass the check;
+    // the loser updates nothing here and fails, so its message rolls back instead of posting without the file.
     pub async fn attach(ids: &[u64], message_id: u64) -> laravel::Result<()> {
         if ids.is_empty() {
             return Ok(());
         }
 
-        laravel::db::query!(
+        let done = laravel::db::query!(
             "UPDATE attachments SET message_id = {message_id}, updated_at = NOW() \
              WHERE id IN ({...ids}) AND message_id IS NULL"
         )
         .statement()
         .await?;
+        if done.rows_affected() != ids.len() as u64 {
+            invalid!(attachment_ids => "One of the files is no longer available. Attach it again.");
+        }
+
+        Ok(())
+    }
+
+    pub async fn unsent_count(user_id: u64) -> laravel::Result<u64> {
+        Attachment::query()
+            .filter(Attachment::user_id.eq(user_id) & Attachment::message_id.is_null())
+            .count()
+            .await
+    }
+
+    // Uploads nobody sent within a day. Run on every upload so no scheduler is needed; the table stays small.
+    pub async fn purge_stale() -> laravel::Result<()> {
+        let rows = laravel::db::query!(
+            "DELETE FROM attachments WHERE message_id IS NULL AND created_at < NOW() - INTERVAL '1 day' RETURNING path"
+        )
+        .select()
+        .await?;
+
+        for row in rows {
+            if let Err(error) = storage::delete(&row.try_get::<String>("path")?).await {
+                tracing::warn!(%error, "stale upload not deleted");
+            }
+        }
 
         Ok(())
     }

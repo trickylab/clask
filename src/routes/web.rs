@@ -37,11 +37,15 @@ pub fn routes(route: &mut Router) {
         route.get("/files/{attachment}", files::show);
         route.post("/dms", direct_messages::store);
         route.get("/members", members::index);
-        route.get("/search", search::index);
+        route
+            .get("/search", search::index)
+            .middleware(Throttle::per_minute(30).bucket("search"));
         route.post("/invites", invites::store);
         route.get("/settings", passwords::show);
         route.patch("/settings/profile", profiles::update);
-        route.put("/settings/password", passwords::update);
+        route
+            .put("/settings/password", passwords::update)
+            .middleware(Throttle::per_minute(5).bucket("password"));
         route.get("/channels/{channel:name}/messages", messages::index);
         route.post("/channels/{channel:name}/messages", messages::store);
         route.patch("/messages/{message}", messages::update);

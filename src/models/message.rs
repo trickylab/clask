@@ -239,11 +239,15 @@ impl MessagePolicy {
         }
 
         let channel = Channel::find_or_fail(message.channel_id).await?;
+        // An admin moderates what they can see: not other people's DMs or private channels.
+        let sees = user.can(ChannelPolicy::view, &channel).await?;
 
-        Ok(if WorkspaceMember::is_admin(channel.workspace_id, user.id).await? {
-            Access::allow()
-        } else {
-            Access::deny("You can only delete your own messages.")
-        })
+        Ok(
+            if sees && WorkspaceMember::is_admin(channel.workspace_id, user.id).await? {
+                Access::allow()
+            } else {
+                Access::deny("You can only delete your own messages.")
+            },
+        )
     }
 }

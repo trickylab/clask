@@ -132,6 +132,10 @@ impl ChannelPolicy {
             return Ok(Access::deny("Direct messages have no topic."));
         }
 
+        if !Self::in_workspace(user, channel).await? || (channel.is_private && !channel.has_member(user).await?) {
+            return Ok(Access::deny("You do not have access to this channel."));
+        }
+
         if channel.has_member(user).await? || WorkspaceMember::is_admin(channel.workspace_id, user.id).await? {
             return Ok(Access::allow());
         }

@@ -258,3 +258,81 @@ async fn a_deleted_message_takes_its_files_offline(app: Application) -> laravel:
 
     Ok(())
 }
+
+#[laravel::test]
+async fn unsent_uploads_are_capped_and_stale_ones_are_purged(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("local")?;
+    let room = support::room().await?;
+
+    for n in 0..20 {
+        upload(
+            &app,
+            &room.member,
+            "general",
+            Fake::from_data(vec![b'a'], format!("{n}.txt")),
+        )
+        .await
+        .assert_created();
+    }
+    upload(&app, &room.member, "general", Fake::from_data(vec![b'a'], "21.txt"))
+        .await
+        .assert_invalid(&["file"]);
+    app.assert_database_count("attachments", 20).await;
+
+    let stale = app::models::Attachment::query().first().await?.expect("row");
+    let stale_id = stale.id;
+    laravel::db::query!("UPDATE attachments SET created_at = NOW() - INTERVAL '2 days' WHERE id = {stale_id}")
+        .statement()
+        .await?;
+    upload(&app, &room.member, "general", Fake::from_data(vec![b'a'], "22.txt"))
+        .await
+        .assert_created();
+    app.assert_database_count("attachments", 20).await;
+    disk.assert_missing(&stale.path).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_file_name_cannot_disguise_its_extension(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let room = support::room().await?;
+
+    upload(
+        &app,
+        &room.member,
+        "general",
+        Fake::from_data(b"x".to_vec(), "invoice\u{202E}fdp.exe"),
+    )
+    .await
+    .assert_created()
+    .assert_json_path("name", "invoicefdp.exe");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_lost_race_for_one_file_posts_nothing(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let room = support::room().await?;
+    let file = id(&upload(&app, &room.member, "general", Fake::from_data(b"a".to_vec(), "a.txt")).await);
+    laravel::db::query!("UPDATE attachments SET message_id = NULL WHERE id = {file}")
+        .statement()
+        .await?;
+
+    // Another send takes the file between this request's check and its attach.
+    let other = support::message(&room.channel, &room.member, "first").await?;
+    let mid = other.id;
+    laravel::db::query!("UPDATE attachments SET message_id = {mid} WHERE id = {file}")
+        .statement()
+        .await?;
+    let before = app::models::Message::query().count().await?;
+    app.post("/channels/general/messages")
+        .acting_as(&room.member)
+        .json(json!({ "body": "second", "attachment_ids": [file] }))
+        .await
+        .assert_invalid(&["attachment_ids"]);
+    assert_eq!(app::models::Message::query().count().await?, before);
+
+    Ok(())
+}

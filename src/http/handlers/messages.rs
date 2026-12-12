@@ -1,3 +1,4 @@
+use laravel::db;
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::*;
@@ -70,13 +71,18 @@ pub async fn store(
     user.authorize(MessagePolicy::create, &channel).await?;
     let files = input.files(&user, &channel).await?;
 
-    let message = create!(Message {
-        channel_id: channel.id,
-        user_id: user.id,
-        body: input.body(),
+    let message = db::transaction(async |_tx| {
+        let message = create!(Message {
+            channel_id: channel.id,
+            user_id: user.id,
+            body: input.body(),
+        })
+        .await?;
+        Attachment::attach(&files, message.id).await?;
+
+        Ok(message)
     })
     .await?;
-    Attachment::attach(&files, message.id).await?;
 
     let view = message.hydrated(&user).await?;
     publish(MessageCreated { message: view.clone() }.dispatch()).await;

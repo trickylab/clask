@@ -2,6 +2,7 @@ use laravel::http::{Created, UploadedFile};
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::storage::{self, FileResponse};
+use laravel::validation::invalid;
 
 use crate::models::{Attachment, AttachmentView, Channel, ChannelPolicy, Message, MessagePolicy, User};
 
@@ -20,18 +21,29 @@ pub async fn store(
 ) -> laravel::Result<Created<AttachmentView>> {
     user.authorize(MessagePolicy::create, &channel).await?;
 
+    Attachment::purge_stale().await?;
+    if Attachment::unsent_count(user.id).await? >= Attachment::MAX_UNSENT {
+        invalid!(file => "You have too many files waiting to be sent. Send or remove some first.");
+    }
+
     let path = form.file.store("attachments").await?;
     let attachment = create!(Attachment {
         channel_id: channel.id,
         user_id: user.id,
-        path: path,
+        path: &path,
         name: Attachment::clean_name(form.file.client_name()),
         content_type: form.file.content_type().unwrap_or(Attachment::UNKNOWN_TYPE),
         size: form.file.size(),
     })
-    .await?;
+    .await;
 
-    Ok(Created(attachment.view()))
+    match attachment {
+        Ok(attachment) => Ok(Created(attachment.view())),
+        Err(error) => {
+            let _ = storage::delete(&path).await;
+            Err(error)
+        }
+    }
 }
 
 pub async fn show(Authenticated(user): Authenticated<User>, attachment: Attachment) -> laravel::Result<FileResponse> {

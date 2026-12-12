@@ -1,7 +1,7 @@
 use laravel::http::NoContent;
 use laravel::prelude::*;
 
-use crate::models::{Channel, ChannelMember, ChannelPolicy, User};
+use crate::models::{Channel, ChannelMember, ChannelPolicy, Message, User};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -17,7 +17,10 @@ pub async fn store(
     user.authorize(ChannelPolicy::view, &channel).await?;
     laravel::abort_unless(channel.has_member(&user).await?, 403)?;
 
-    ChannelMember::mark_read(channel.id, user.id, input.message_id).await?;
+    // Never past this channel's newest message: a made-up id would otherwise hide everything posted later.
+    if let Some(newest) = Message::newest_id(channel.id).await? {
+        ChannelMember::mark_read(channel.id, user.id, input.message_id.min(newest)).await?;
+    }
 
     Ok(NoContent)
 }

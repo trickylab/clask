@@ -168,3 +168,26 @@ async fn unread_ignores_channels_you_have_not_joined(app: Application) -> larave
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_made_up_message_id_cannot_hide_later_messages(app: Application) -> laravel::Result<()> {
+    let room = support::room().await?;
+    let seen = support::message(&room.channel, &room.member, "a").await?;
+
+    app.post("/channels/general/read")
+        .acting_as(&room.member)
+        .json(json!({ "message_id": 9_000_000_000_000_000_i64 }))
+        .await
+        .assert_no_content();
+    assert_eq!(last_read(room.channel.id, room.member.id).await?, Some(seen.id));
+
+    let later = support::message(&room.channel, &room.member, "b").await?;
+    app.post("/channels/general/read")
+        .acting_as(&room.member)
+        .json(json!({ "message_id": later.id }))
+        .await
+        .assert_no_content();
+    assert_eq!(last_read(room.channel.id, room.member.id).await?, Some(later.id));
+
+    Ok(())
+}
