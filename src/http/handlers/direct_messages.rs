@@ -24,15 +24,17 @@ pub async fn store(
     }
 
     let name = Channel::dm_name(user.id, input.user_id);
-    let existing = Channel::query()
-        .filter(Channel::workspace_id.eq(workspace.id) & Channel::name.eq(&name))
-        .first()
-        .await?;
+    let find = async || {
+        Channel::query()
+            .filter(Channel::workspace_id.eq(workspace.id) & Channel::name.eq(&name))
+            .first()
+            .await
+    };
 
-    let channel = match existing {
+    let channel = match find().await? {
         Some(channel) => channel,
         None => {
-            let channel = db::transaction(async |_tx| {
+            let created = db::transaction(async |_tx| {
                 let channel = create!(Channel {
                     workspace_id: workspace.id,
                     name: &name,
@@ -51,10 +53,16 @@ pub async fn store(
 
                 Ok(channel)
             })
-            .await?;
-            publish(ChannelsChanged { user_id: input.user_id }.dispatch()).await;
+            .await;
 
-            channel
+            match created {
+                Ok(channel) => {
+                    publish(ChannelsChanged { user_id: input.user_id }.dispatch()).await;
+                    channel
+                }
+                // Both people opened it at once: the unique name let one insert win, so use that row.
+                Err(error) => find().await?.ok_or(error)?,
+            }
         }
     };
 

@@ -48,6 +48,14 @@ function Shell({ children }: { children: ReactNode }) {
     const online = useOnline();
     const [switching, setSwitching] = useState(false);
     const [open, setOpen] = useState(false);
+
+    // Left a private channel in another tab: the sidebar lists lose it, so leave its page too instead of sitting on a
+    // socket that was only authorised when it subscribed.
+    const viewing = /^\/channels\/([a-z0-9_-]+)(?:[?#]|$)/.exec(url)?.[1];
+    const reachable = viewing === undefined || [...channels, ...dms].some((channel) => channel.name === viewing);
+    useEffect(() => {
+        if (!reachable) router.visit('/channels', { replace: true });
+    }, [reachable]);
     const [creating, setCreating] = useState(false);
     const [name, setName] = useState('');
     const [isPrivate, setIsPrivate] = useState(false);

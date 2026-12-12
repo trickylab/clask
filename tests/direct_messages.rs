@@ -259,3 +259,30 @@ async fn nobody_can_create_a_channel_named_like_a_dm(app: Application) -> larave
 
     Ok(())
 }
+
+#[laravel::test]
+async fn two_people_starting_the_same_dm_at_once_both_land_in_it(app: Application) -> laravel::Result<()> {
+    let room = support::room().await?;
+    let friend = support::member_of(&room.workspace).await?;
+
+    let (a, b) = tokio::join!(
+        app.post("/dms")
+            .acting_as(&room.member)
+            .json(json!({ "user_id": friend.id })),
+        app.post("/dms")
+            .acting_as(&friend)
+            .json(json!({ "user_id": room.member.id })),
+    );
+    a.assert_redirect();
+    b.assert_redirect();
+
+    app.assert_database_count("channels", 2).await;
+    let dm = dm_between(room.member.id, friend.id).await?.expect("dm");
+    let members = ChannelMember::query()
+        .filter(ChannelMember::channel_id.eq(dm.id))
+        .count()
+        .await?;
+    assert_eq!(members, 2);
+
+    Ok(())
+}

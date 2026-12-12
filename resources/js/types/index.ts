@@ -55,7 +55,7 @@ export type Shared = {
     dms: Dm[];
     emoji: string[];
     members: Member[];
-    channels: { id: number; name: string; isPrivate: boolean }[];
+    channels: { id: number; name: string; isPrivate: boolean; isMember: boolean }[];
     status: string | null;
     unread: Record<number, { count: number; mentions: number }>;
 };

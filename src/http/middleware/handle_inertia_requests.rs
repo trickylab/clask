@@ -9,13 +9,14 @@ pub struct HandleInertiaRequests;
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
-        let (channels, workspace, dms) = match &user {
+        let (channels, workspace, dms, joined) = match &user {
             Some(user) => (
                 Channel::visible_to(user).await?,
                 Workspace::for_member(user).await?,
                 Channel::dms_for(user).await?,
+                Channel::joined_ids(user).await?,
             ),
-            None => (Vec::new(), None, Vec::new()),
+            None => (Vec::new(), None, Vec::new(), Vec::new()),
         };
         let members = match &workspace {
             Some(workspace) => workspace.members().await?,
@@ -47,7 +48,12 @@ impl inertia::Middleware for HandleInertiaRequests {
                 .collect::<Vec<_>>(),
             channels => channels
                 .iter()
-                .map(|channel| json!({ "id": channel.id, "name": channel.name, "isPrivate": channel.is_private }))
+                .map(|channel| json!({
+                    "id": channel.id,
+                    "name": channel.name,
+                    "isPrivate": channel.is_private,
+                    "isMember": joined.contains(&channel.id),
+                }))
                 .collect::<Vec<_>>(),
         })
     }

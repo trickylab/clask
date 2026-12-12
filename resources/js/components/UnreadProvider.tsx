@@ -15,8 +15,9 @@ const openChannelName = (url: string) => /^\/channels\/([a-z0-9_-]+)/.exec(url)?
 export default function UnreadProvider({ children }: { children: ReactNode }) {
     const { url, props } = usePage<Shared>();
     const { user, channels: joined, dms } = props;
-    // A DM is a channel as far as messages and read markers go; only the sidebar and the page tell them apart.
-    const channels = useMemo(() => [...joined, ...dms], [joined, dms]);
+    // A DM is a channel as far as messages and read markers go; only the sidebar and the page tell them apart. A public
+    // channel the person never joined has no unread state, so it gets no listener (the server counts joined ones only).
+    const channels = useMemo(() => [...joined.filter((channel) => channel.isMember), ...dms], [joined, dms]);
     const [unread, setUnread] = useState<UnreadMap>(props.unread ?? {});
     const openName = openChannelName(url);
     const open = channels.find((channel) => channel.name === openName);
@@ -71,8 +72,6 @@ export default function UnreadProvider({ children }: { children: ReactNode }) {
     );
 }
 
-// Only channels the user joined reach the sidebar, but the user can still be a non-member of a public one they are
-// viewing; the server refuses that subscription's read marker, which is the right outcome.
 function ChannelListener({
     channelId,
     channelName,

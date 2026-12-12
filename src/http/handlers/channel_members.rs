@@ -19,6 +19,8 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, channel: Channel)
         .filter(ChannelMember::channel_id.eq(channel.id) & ChannelMember::user_id.eq(user.id))
         .delete()
         .await?;
+    // Other tabs of this person reload and unsubscribe; an open socket is only authorised when it subscribes.
+    publish(ChannelsChanged { user_id: user.id }.dispatch()).await;
 
     Ok(NoContent)
 }

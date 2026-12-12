@@ -225,25 +225,28 @@ impl MessagePolicy {
         })
     }
 
-    pub fn update(user: &User, message: &Message) -> Access {
-        if user.id == message.user_id {
-            Access::allow()
-        } else {
-            Access::deny("You can only edit your own messages.")
-        }
+    // Whoever left a private channel can no longer change what they wrote there.
+    pub async fn update(user: &User, message: &Message) -> laravel::Result<Access> {
+        let channel = Channel::find_or_fail(message.channel_id).await?;
+
+        Ok(
+            if user.id == message.user_id && user.can(ChannelPolicy::view, &channel).await? {
+                Access::allow()
+            } else {
+                Access::deny("You can only edit your own messages.")
+            },
+        )
     }
 
     pub async fn delete(user: &User, message: &Message) -> laravel::Result<Access> {
-        if user.id == message.user_id {
-            return Ok(Access::allow());
-        }
-
         let channel = Channel::find_or_fail(message.channel_id).await?;
         // An admin moderates what they can see: not other people's DMs or private channels.
-        let sees = user.can(ChannelPolicy::view, &channel).await?;
+        if !user.can(ChannelPolicy::view, &channel).await? {
+            return Ok(Access::deny("You can only delete your own messages."));
+        }
 
         Ok(
-            if sees && WorkspaceMember::is_admin(channel.workspace_id, user.id).await? {
+            if user.id == message.user_id || WorkspaceMember::is_admin(channel.workspace_id, user.id).await? {
                 Access::allow()
             } else {
                 Access::deny("You can only delete your own messages.")

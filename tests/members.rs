@@ -1,6 +1,6 @@
 mod support;
 
-use app::models::{ChannelMember, Invite, User};
+use app::models::{ChannelMember, Invite, Message, User};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -272,6 +272,59 @@ async fn changing_the_password_needs_the_current_one(app: Application) -> larave
         ])
         .await
         .assert_redirect_back_without_errors();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leaving_tells_the_leavers_other_tabs_and_blocks_later_edits(app: Application) -> laravel::Result<()> {
+    let room = support::room().await?;
+    let teammate = support::member_of(&room.workspace).await?;
+    let secret = support::channel(&room.workspace, "secret", true, &room.member).await?;
+    support::join(&secret, &room.member).await?;
+    support::join(&secret, &teammate).await?;
+    let mine = support::message(&secret, &room.member, "written before leaving").await?;
+    let broadcasts = laravel::broadcast::fake();
+
+    app.delete("/channels/secret/members")
+        .acting_as(&room.member)
+        .await
+        .assert_no_content();
+
+    broadcasts.assert_broadcasted_where::<app::events::ChannelsChanged>(|event| {
+        event.channels == [format!("private-user.{}", room.member.id)]
+    });
+    app.patch(format!("/messages/{}", mine.id))
+        .acting_as(&room.member)
+        .json(json!({ "body": "rewritten" }))
+        .await
+        .assert_forbidden();
+    app.delete(format!("/messages/{}", mine.id))
+        .acting_as(&room.member)
+        .await
+        .assert_forbidden();
+    assert!(Message::find_or_fail(mine.id).await?.deleted_at.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_last_person_cannot_leave_a_private_channel_but_can_leave_a_public_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let room = support::room().await?;
+    let secret = support::channel(&room.workspace, "secret", true, &room.member).await?;
+    support::join(&secret, &room.member).await?;
+
+    app.delete("/channels/secret/members")
+        .acting_as(&room.member)
+        .await
+        .assert_forbidden();
+    assert!(secret.has_member(&room.member).await?);
+    app.delete("/channels/general/members")
+        .acting_as(&room.member)
+        .await
+        .assert_no_content();
 
     Ok(())
 }

@@ -38,6 +38,16 @@ impl Channel {
             .await
     }
 
+    pub async fn joined_ids(user: &User) -> laravel::Result<Vec<u64>> {
+        Ok(ChannelMember::query()
+            .filter(ChannelMember::user_id.eq(user.id))
+            .get()
+            .await?
+            .into_iter()
+            .map(|member| member.channel_id)
+            .collect())
+    }
+
     pub async fn browsable_by(user: &User) -> laravel::Result<Vec<Channel>> {
         let workspaces = WorkspaceMember::query()
             .filter(WorkspaceMember::user_id.eq(user.id))
@@ -158,6 +168,19 @@ impl ChannelPolicy {
     pub async fn leave(_user: &User, channel: &Channel) -> laravel::Result<Access> {
         if channel.is_dm {
             return Ok(Access::deny("You cannot leave a direct message."));
+        }
+
+        // Nobody could join a private channel again, and its name would stay taken.
+        if channel.is_private
+            && ChannelMember::query()
+                .filter(ChannelMember::channel_id.eq(channel.id))
+                .count()
+                .await?
+                <= 1
+        {
+            return Ok(Access::deny(
+                "You are the last person here. Make the channel public first or just stay.",
+            ));
         }
 
         Ok(Access::allow())
