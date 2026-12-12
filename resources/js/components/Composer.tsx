@@ -13,6 +13,7 @@ interface Props {
     autoFocus?: boolean;
     members: Member[];
     onSent: (message: Message) => void;
+    onTyping?: () => void;
 }
 
 const MAX_HEIGHT_PX = 200;
@@ -23,7 +24,7 @@ function activeMention(text: string, caret: number): { start: number; query: str
     return match ? { start: caret - match[2].length - 1, query: match[2] } : null;
 }
 
-export default function Composer({ url, label, id = 'composer', autoFocus, members, onSent }: Props) {
+export default function Composer({ url, label, id = 'composer', autoFocus, members, onSent, onTyping }: Props) {
     const [body, setBody] = useState('');
     const [caret, setCaret] = useState(0);
     const [picked, setPicked] = useState(0);
@@ -125,6 +126,7 @@ export default function Composer({ url, label, id = 'composer', autoFocus, membe
                     aria-autocomplete="list"
                     onChange={(event) => {
                         setBody(event.target.value);
+                        if (event.target.value.trim()) onTyping?.();
                         setCaret(event.target.selectionStart);
                         setPicked(0);
                         setDismissed(false);

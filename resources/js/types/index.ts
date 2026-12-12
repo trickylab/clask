@@ -22,6 +22,7 @@ export interface Channel {
     name: string;
     topic: string | null;
     is_private: boolean;
+    is_dm: boolean;
 }
 
 export interface Member {
@@ -30,10 +31,19 @@ export interface Member {
     role?: string;
 }
 
+export interface Dm {
+    id: number;
+    name: string;
+    userId: number;
+    userName: string;
+}
+
 export type Shared = {
     user: { id: number; name: string };
     workspace: string | null;
     isAdmin: boolean;
+    workspaceId: number | null;
+    dms: Dm[];
     emoji: string[];
     members: Member[];
     channels: { id: number; name: string; isPrivate: boolean }[];

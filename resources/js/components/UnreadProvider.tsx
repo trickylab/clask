@@ -10,11 +10,13 @@ const UnreadContext = createContext<UnreadMap>({});
 
 export const useUnread = () => useContext(UnreadContext);
 
-const openChannelName = (url: string) => /^\/channels\/([a-z0-9-]+)/.exec(url)?.[1] ?? null;
+const openChannelName = (url: string) => /^\/channels\/([a-z0-9_-]+)/.exec(url)?.[1] ?? null;
 
 export default function UnreadProvider({ children }: { children: ReactNode }) {
     const { url, props } = usePage<Shared>();
-    const { user, channels } = props;
+    const { user, channels: joined, dms } = props;
+    // A DM is a channel as far as messages and read markers go; only the sidebar and the page tell them apart.
+    const channels = useMemo(() => [...joined, ...dms], [joined, dms]);
     const [unread, setUnread] = useState<UnreadMap>(props.unread ?? {});
     const openName = openChannelName(url);
     const open = channels.find((channel) => channel.name === openName);

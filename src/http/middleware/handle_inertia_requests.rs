@@ -9,9 +9,13 @@ pub struct HandleInertiaRequests;
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
-        let (channels, workspace) = match &user {
-            Some(user) => (Channel::visible_to(user).await?, Workspace::for_member(user).await?),
-            None => (Vec::new(), None),
+        let (channels, workspace, dms) = match &user {
+            Some(user) => (
+                Channel::visible_to(user).await?,
+                Workspace::for_member(user).await?,
+                Channel::dms_for(user).await?,
+            ),
+            None => (Vec::new(), None, Vec::new()),
         };
         let members = match &workspace {
             Some(workspace) => workspace.members().await?,
@@ -27,8 +31,10 @@ impl inertia::Middleware for HandleInertiaRequests {
             name => laravel::config().app.name.clone(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
             user => user.map(|user| json!({ "id": user.id, "name": user.name })),
-            workspace => workspace.map(|workspace| workspace.name),
+            workspace => workspace.as_ref().map(|workspace| workspace.name.clone()),
             isAdmin => is_admin,
+            workspaceId => workspace.as_ref().map(|workspace| workspace.id),
+            dms => dms,
             emoji => Reaction::ALLOWED,
             // Lazy: the channel being opened marks itself read in its handler, which runs after `share`.
             unread => inertia::lazy(async move || match &unread_for {

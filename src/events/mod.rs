@@ -44,6 +44,13 @@ pub struct RepliesChanged {
     pub last_reply_at: Option<Timestamp>,
 }
 
+// Tells one person to reload their sidebar: a DM started with them, or they were added to a private channel.
+#[derive(Event)]
+#[event(broadcast(immediately))]
+pub struct ChannelsChanged {
+    pub user_id: u64,
+}
+
 fn channel(channel_id: u64) -> laravel::Result<Vec<Channel>> {
     Ok(vec![Channel::private(format!("channel.{channel_id}"))?])
 }
@@ -100,5 +107,15 @@ impl Broadcast for RepliesChanged {
             "replyCount": self.reply_count,
             "lastReplyAt": self.last_reply_at,
         }))
+    }
+}
+
+impl Broadcast for ChannelsChanged {
+    fn broadcast_on(&self) -> laravel::Result<Vec<Channel>> {
+        Ok(vec![Channel::private(format!("user.{}", self.user_id))?])
+    }
+
+    fn broadcast_with(&self) -> laravel::Result<Value> {
+        Ok(json!({}))
     }
 }

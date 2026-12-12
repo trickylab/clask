@@ -2,7 +2,8 @@ use laravel::http::NoContent;
 use laravel::model::create;
 use laravel::prelude::*;
 
-use crate::http::handlers::channels;
+use crate::events::ChannelsChanged;
+use crate::http::handlers::{channels, messages::publish};
 use crate::models::{Channel, ChannelMember, ChannelPolicy, User};
 
 pub async fn store(Authenticated(user): Authenticated<User>, channel: Channel) -> laravel::Result<Redirect> {
@@ -13,6 +14,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, channel: Channel) -
 }
 
 pub async fn destroy(Authenticated(user): Authenticated<User>, channel: Channel) -> laravel::Result<NoContent> {
+    user.authorize(ChannelPolicy::leave, &channel).await?;
     ChannelMember::query()
         .filter(ChannelMember::channel_id.eq(channel.id) & ChannelMember::user_id.eq(user.id))
         .delete()
@@ -34,6 +36,9 @@ pub async fn add(channel: &Channel, user_id: u64) -> laravel::Result<()> {
         })
         .await?;
         ChannelMember::mark_read_to_newest(channel.id, user_id).await?;
+        if channel.is_private {
+            publish(ChannelsChanged { user_id }.dispatch()).await;
+        }
     }
 
     Ok(())

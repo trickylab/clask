@@ -1,13 +1,15 @@
-import { Head, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import Avatar from '../../components/Avatar';
+import { useOnline } from '../../components/PresenceProvider';
 import AppShell from '../../layouts/AppShell';
 import { api } from '../../lib/api';
 import type { Shared } from '../../types';
 
 export default function Index() {
-    const { members, isAdmin } = usePage<Shared>().props;
+    const { members, isAdmin, user } = usePage<Shared>().props;
+    const online = useOnline();
     const [email, setEmail] = useState('');
     const [link, setLink] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -89,10 +91,19 @@ export default function Index() {
                     <ul className="divide-y divide-line">
                         {members.map((member) => (
                             <li key={member.id} className="flex items-center gap-3 py-2">
-                                <Avatar userId={member.id} name={member.name} />
+                                <Avatar userId={member.id} name={member.name} online={online.has(member.id)} />
                                 <span className="font-semibold">{member.name}</span>
                                 {member.role === 'admin' && (
                                     <span className="rounded bg-wash px-1.5 py-0.5 text-xs text-ink-muted">Admin</span>
+                                )}
+                                {member.id !== user.id && (
+                                    <button
+                                        type="button"
+                                        onClick={() => router.post('/dms', { user_id: member.id })}
+                                        className="ml-auto rounded-md border border-line-strong px-3 py-1 text-sm font-semibold hover:bg-wash"
+                                    >
+                                        Message<span className="sr-only"> {member.name}</span>
+                                    </button>
                                 )}
                             </li>
                         ))}

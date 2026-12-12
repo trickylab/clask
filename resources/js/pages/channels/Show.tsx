@@ -7,6 +7,9 @@ import MessageList from '../../components/MessageList';
 import ThreadPanel from '../../components/ThreadPanel';
 import AppShell from '../../layouts/AppShell';
 import { useChannelRealtime } from '../../hooks/useChannelRealtime';
+import { useTyping } from '../../hooks/useTyping';
+import { PresenceDot } from '../../components/Avatar';
+import { useOnline } from '../../components/PresenceProvider';
 import { api } from '../../lib/api';
 import { mergeById, reconcile } from '../../lib/messages';
 import { editedText, patchById, threadReduce } from '../../lib/thread';
@@ -28,7 +31,11 @@ export default function Show(props: Props) {
 }
 
 function ChannelView({ channel, isMember, messages: newestFirst, channelMembers }: Props) {
-    const { user, members: everyone, isAdmin, emoji } = usePage<Shared>().props;
+    const { user, members: everyone, isAdmin, emoji, dms } = usePage<Shared>().props;
+    const online = useOnline();
+    const peer = channel.is_dm ? dms.find((dm) => dm.id === channel.id) : undefined;
+    const title = peer ? peer.userName : `#${channel.name}`;
+    const typing = useTyping(channel.id, user);
     const [panel, setPanel] = useState(false);
     const [thread, dispatch] = useReducer(threadReduce, null);
     const [threadReload, setThreadReload] = useState(0);
@@ -52,6 +59,7 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
 
     // Replies live in the thread panel, never in the channel timeline; their count arrives as its own event.
     const created = (message: Message) => {
+        typing.stop(message.userId);
         if (message.parentId) dispatch({ type: 'created', message });
         else setMessages((current) => mergeById(current, [message]));
     };
@@ -129,13 +137,19 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
     return (
         <div className="flex min-h-0 flex-1">
             <div className={`min-h-0 min-w-0 flex-1 flex-col ${thread || panel ? 'hidden md:flex' : 'flex'}`}>
-                <Head title={`#${channel.name}`} />
+                <Head title={title} />
                 <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line py-2 pr-5 pl-14 md:pl-5">
                     <h1 className="flex shrink-0 items-center gap-1.5 text-lg font-black">
-                        <Icon name={channel.is_private ? 'lock' : 'hash'} size={16} />
-                        {channel.name}
+                        {peer ? (
+                            <PresenceDot online={online.has(peer.userId)} />
+                        ) : (
+                            <Icon name={channel.is_private ? 'lock' : 'hash'} size={16} />
+                        )}
+                        {peer ? peer.userName : channel.name}
                     </h1>
-                    {editingTopic ? (
+                    {channel.is_dm ? (
+                        <span className="min-w-0 flex-1" />
+                    ) : editingTopic ? (
                         <form
                             onSubmit={(event) => {
                                 event.preventDefault();
@@ -181,19 +195,21 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
                             {channel.topic || (isMember || isAdmin ? 'Add a topic' : '')}
                         </button>
                     )}
-                    <button
-                        type="button"
-                        aria-label="Members"
-                        aria-expanded={panel}
-                        onClick={() => {
-                            dispatch({ type: 'close' });
-                            setPanel((open) => !open);
-                        }}
-                        className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md border border-line px-2 py-1 text-sm hover:bg-wash"
-                    >
-                        <Icon name="users" size={14} />
-                        {channelMembers.length}
-                    </button>
+                    {!channel.is_dm && (
+                        <button
+                            type="button"
+                            aria-label="Members"
+                            aria-expanded={panel}
+                            onClick={() => {
+                                dispatch({ type: 'close' });
+                                setPanel((open) => !open);
+                            }}
+                            className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md border border-line px-2 py-1 text-sm hover:bg-wash"
+                        >
+                            <Icon name="users" size={14} />
+                            {channelMembers.length}
+                        </button>
+                    )}
                 </header>
                 {status !== 'connected' && (
                     <p role="status" className="bg-warn-bg px-5 py-1 text-sm text-warn-ink">
@@ -222,16 +238,20 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
                     onEdited={edited}
                     onDeleted={(id) => deleted(id, null)}
                 />
+                <p role="status" className="h-5 shrink-0 px-5 text-xs text-ink-muted">
+                    {typing.label}
+                </p>
                 {isMember ? (
                     <Composer
                         url={`/channels/${channel.name}/messages`}
-                        label={`Message #${channel.name}`}
+                        label={`Message ${title}`}
                         members={everyone}
                         onSent={created}
+                        onTyping={typing.notify}
                     />
                 ) : (
                     <div className="flex items-center justify-between gap-3 border-t border-line bg-wash px-5 py-3">
-                        <p className="text-sm text-ink-muted">You are viewing #{channel.name}.</p>
+                        <p className="text-sm text-ink-muted">You are viewing {title}.</p>
                         <button
                             type="button"
                             onClick={() => router.post(`/channels/${channel.name}/members`)}

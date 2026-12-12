@@ -12,6 +12,8 @@ pub struct Channel {
     pub topic: Option<String>,
     #[default]
     pub is_private: bool,
+    #[default]
+    pub is_dm: bool,
     pub created_by: u64,
     pub archived_at: Option<Timestamp>,
     pub created_at: Timestamp,
@@ -29,7 +31,7 @@ impl Channel {
 
         Channel::query()
             .filter(Channel::workspace_id.is_in(workspaces))
-            .filter(Channel::archived_at.is_null())
+            .filter(Channel::archived_at.is_null() & Channel::is_dm.eq(false))
             .filter(Channel::is_private.eq(false) | Channel::id.is_in(joined))
             .order_by(Channel::name)
             .get()
@@ -47,6 +49,37 @@ impl Channel {
             .order_by(Channel::name)
             .get()
             .await
+    }
+
+    // My direct messages with the person on the other end, by their name.
+    pub async fn dms_for(user: &User) -> laravel::Result<Vec<serde_json::Value>> {
+        let user_id = user.id;
+        let rows = laravel::db::query!(
+            "SELECT c.id AS id, c.name AS name, u.id AS user_id, u.name AS user_name \
+             FROM channels c \
+             JOIN channel_members me ON me.channel_id = c.id AND me.user_id = {user_id} \
+             JOIN channel_members other ON other.channel_id = c.id AND other.user_id <> {user_id} \
+             JOIN users u ON u.id = other.user_id \
+             WHERE c.is_dm AND c.archived_at IS NULL \
+             ORDER BY u.name, c.id"
+        )
+        .select()
+        .await?;
+
+        rows.iter()
+            .map(|row| {
+                Ok(serde_json::json!({
+                    "id": row.try_get::<i64>("id")?,
+                    "name": row.try_get::<String>("name")?,
+                    "userId": row.try_get::<i64>("user_id")?,
+                    "userName": row.try_get::<String>("user_name")?,
+                }))
+            })
+            .collect()
+    }
+
+    pub fn dm_name(a: u64, b: u64) -> String {
+        format!("dm_{}_{}", a.min(b), a.max(b))
     }
 
     pub async fn members(&self) -> laravel::Result<Vec<serde_json::Value>> {
@@ -95,6 +128,10 @@ impl ChannelPolicy {
     }
 
     pub async fn edit(user: &User, channel: &Channel) -> laravel::Result<Access> {
+        if channel.is_dm {
+            return Ok(Access::deny("Direct messages have no topic."));
+        }
+
         if channel.has_member(user).await? || WorkspaceMember::is_admin(channel.workspace_id, user.id).await? {
             return Ok(Access::allow());
         }
@@ -103,11 +140,23 @@ impl ChannelPolicy {
     }
 
     pub async fn invite(user: &User, channel: &Channel) -> laravel::Result<Access> {
+        if channel.is_dm {
+            return Ok(Access::deny("A direct message is between two people."));
+        }
+
         if channel.has_member(user).await? {
             return Ok(Access::allow());
         }
 
         Ok(Access::deny("Join this channel to add people to it."))
+    }
+
+    pub async fn leave(_user: &User, channel: &Channel) -> laravel::Result<Access> {
+        if channel.is_dm {
+            return Ok(Access::deny("You cannot leave a direct message."));
+        }
+
+        Ok(Access::allow())
     }
 
     pub async fn join(user: &User, channel: &Channel) -> laravel::Result<Access> {

@@ -3,8 +3,8 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    channel_invitations, channel_members, channel_reads, channels, home, invites, members, messages, passwords,
-    profiles, reactions, registrations, replies, sessions,
+    channel_invitations, channel_members, channel_reads, channels, direct_messages, home, invites, members, messages,
+    passwords, profiles, reactions, registrations, replies, sessions,
 };
 
 pub fn routes(route: &mut Router) {
@@ -30,6 +30,7 @@ pub fn routes(route: &mut Router) {
         route.delete("/channels/{channel:name}/members", channel_members::destroy);
         route.post("/channels/{channel:name}/invitations", channel_invitations::store);
         route.post("/channels/{channel:name}/read", channel_reads::store);
+        route.post("/dms", direct_messages::store);
         route.get("/members", members::index);
         route.post("/invites", invites::store);
         route.get("/settings", passwords::show);

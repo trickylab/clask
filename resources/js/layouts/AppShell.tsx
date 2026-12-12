@@ -1,9 +1,13 @@
 import { Link, router, usePage } from '@inertiajs/react';
+import { useEcho } from '@laravel/echo-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
-import Avatar from '../components/Avatar';
+import Avatar, { PresenceDot } from '../components/Avatar';
 import Icon from '../components/Icon';
+import PresenceProvider, { useOnline } from '../components/PresenceProvider';
+import Switcher from '../components/Switcher';
 import UnreadProvider, { useUnread } from '../components/UnreadProvider';
+import type { Shared as SharedProps } from '../types';
 
 interface SidebarChannel {
     id: number;
@@ -15,20 +19,34 @@ interface Shared extends Record<string, unknown> {
     user: { id: number; name: string } | null;
     workspace: string | null;
     channels: SidebarChannel[];
+    dms: SharedProps['dms'];
 }
 
 export default function AppShell({ children }: { children: ReactNode }) {
     return (
-        <UnreadProvider>
-            <Shell>{children}</Shell>
-        </UnreadProvider>
+        <PresenceProvider>
+            <UnreadProvider>
+                <Shell>{children}</Shell>
+            </UnreadProvider>
+        </PresenceProvider>
     );
+}
+
+// A new DM or being added to a private channel changes the sidebar for that person only.
+function OwnChannelsListener({ userId }: { userId: number }) {
+    useEcho(`user.${userId}`, 'ChannelsChanged', () => router.reload({ only: ['channels', 'dms', 'unread'] }), [
+        userId,
+    ]);
+
+    return null;
 }
 
 function Shell({ children }: { children: ReactNode }) {
     const unread = useUnread();
     const { url, props } = usePage<Shared>();
-    const { user, workspace, channels } = props;
+    const { user, workspace, channels, dms } = props;
+    const online = useOnline();
+    const [switching, setSwitching] = useState(false);
     const [open, setOpen] = useState(false);
     const [creating, setCreating] = useState(false);
     const [name, setName] = useState('');
@@ -41,6 +59,17 @@ function Shell({ children }: { children: ReactNode }) {
         document.addEventListener('keydown', close);
         return () => document.removeEventListener('keydown', close);
     }, [open]);
+
+    useEffect(() => {
+        const toggle = (event: KeyboardEvent) => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+                event.preventDefault();
+                setSwitching((now) => !now);
+            }
+        };
+        document.addEventListener('keydown', toggle);
+        return () => document.removeEventListener('keydown', toggle);
+    }, []);
 
     function createChannel() {
         router.post(
@@ -60,6 +89,8 @@ function Shell({ children }: { children: ReactNode }) {
 
     return (
         <div className="flex h-dvh bg-white text-ink">
+            {user && <OwnChannelsListener userId={user.id} />}
+            {switching && <Switcher onClose={() => setSwitching(false)} />}
             <button
                 type="button"
                 aria-label="Open channels"
@@ -92,6 +123,18 @@ function Shell({ children }: { children: ReactNode }) {
                 </div>
 
                 <nav aria-label="Channels" className="flex-1 overflow-y-auto px-2 py-3">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setOpen(false);
+                            setSwitching(true);
+                        }}
+                        className="mb-2 flex h-8 w-full items-center gap-2 rounded-md border border-sidebar-line px-2 text-left text-[15px] text-sidebar-muted hover:bg-sidebar-hover hover:text-white"
+                    >
+                        <Icon name="search" size={14} />
+                        Jump to…
+                        <kbd className="ml-auto hidden font-sans text-xs pointer-fine:block">Ctrl K</kbd>
+                    </button>
                     <ul className="mb-3">
                         {[
                             { href: '/channels', label: 'Browse channels', icon: 'hash' as const },
@@ -216,6 +259,40 @@ function Shell({ children }: { children: ReactNode }) {
                             New channel
                         </button>
                     )}
+                    <p className="mt-4 px-2 pb-1 text-sm font-medium text-sidebar-muted">Direct messages</p>
+                    <ul>
+                        {dms.map((dm) => {
+                            const active = url === `/channels/${dm.name}`;
+                            const state = unread[dm.id];
+                            const isUnread = !active && !!state && state.count + state.mentions > 0;
+
+                            return (
+                                <li key={dm.id}>
+                                    <Link
+                                        href={`/channels/${dm.name}`}
+                                        aria-current={active ? 'page' : undefined}
+                                        onClick={() => setOpen(false)}
+                                        className={`flex h-7 items-center gap-2 rounded-md px-2 text-[15px] ${
+                                            active
+                                                ? 'bg-sidebar-active font-semibold text-white'
+                                                : isUnread
+                                                  ? 'font-bold text-white hover:bg-sidebar-hover'
+                                                  : 'text-sidebar-text hover:bg-sidebar-hover'
+                                        }`}
+                                    >
+                                        <PresenceDot online={online.has(dm.userId)} onDark />
+                                        <span className="truncate">{dm.userName}</span>
+                                        {isUnread && (
+                                            <span className="ml-auto rounded-full bg-danger px-1.5 text-xs font-bold text-white">
+                                                {state.count + state.mentions}
+                                                <span className="sr-only"> unread</span>
+                                            </span>
+                                        )}
+                                    </Link>
+                                </li>
+                            );
+                        })}
+                    </ul>
                 </nav>
 
                 <div className="flex items-center gap-2 border-t border-sidebar-line px-3 py-2.5 text-sm">

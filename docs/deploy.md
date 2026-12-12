@@ -84,6 +84,8 @@ Restore into an empty database: drop and recreate it first (`dropdb` / `createdb
 
 Built from source: `git pull && docker compose up -d --build`. With the published image: `docker compose pull && docker compose up -d`. `migrate` runs before `app`, `worker` and `reverb` start. The framework is pinned in `docs/framework-pin.md`; do not bump it casually (0.x).
 
+Typing indicators need `REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM=members` in `.env` (the older example set `none`). Without it everything else works; the "is typing…" line just never appears.
+
 ## End-to-end test
 
 One Playwright spec drives a real stack through Caddy: it creates an invite with the CLI, registers, joins `#general`, sends a message and checks that a second browser sees it within 2 seconds. It needs a fresh stack (the invite email and registration are single-use):
