@@ -152,7 +152,9 @@ async fn sidebar_lists_public_and_joined_private_channels(app: Application) -> l
         .assert_ok()
         .assert_inertia()
         .equals("channels.0.name", "general")
+        .equals("channels.0.isMember", false)
         .equals("channels.1.name", "mine")
+        .equals("channels.1.isMember", true)
         .missing("channels.2");
 
     Ok(())

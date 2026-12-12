@@ -20,6 +20,36 @@ One host, Docker Compose. Services: `postgres`, `migrate` (runs once per `up`), 
 
 `workspace:init` refuses to run when a workspace exists (one workspace per instance).
 
+## Behind a Cloudflare Tunnel (no public ports)
+
+CI publishes `ghcr.io/trickylab/clask:latest` (linux/amd64) from every green `main`, so the host never builds Rust. The compose file stays generic; host-specific bits go in untracked files next to it:
+
+```sh
+# .env
+CLASK_IMAGE=ghcr.io/trickylab/clask:latest
+```
+
+```yaml
+# docker-compose.override.yml: Caddy joins the network `cloudflared` runs on, publishes nothing
+services:
+    caddy:
+        ports: !reset []
+        networks:
+            default:
+            tunnel:
+                aliases: [clask-caddy]
+networks:
+    tunnel:
+        name: <network cloudflared is on>
+        external: true
+```
+
+In `.env.production` set `APP_URL=https://<domain>` and `CLASK_DOMAIN=http://<domain>` (plain HTTP: Cloudflare terminates TLS). Cookies stay `Secure` because `APP_URL` is https.
+
+Tunnel ingress rule (dashboard: Networks, Connectors, the tunnel, Published application routes): hostname `<domain>`, service `http://clask-caddy:80`, no Host header override (the app only answers its own host). The Caddyfile trusts private ranges, so Cloudflare's `X-Forwarded-Proto` is kept.
+
+Deploy and upgrade: `docker compose pull && docker compose up -d`.
+
 ## Environment
 
 | Variable | Purpose |
@@ -35,7 +65,7 @@ One host, Docker Compose. Services: `postgres`, `migrate` (runs once per `up`), 
 
 ## Backup and restore
 
-State lives in two volumes: `pgdata` (everything today) and `uploads` (`/app/storage/app`, empty until file uploads ship).
+State lives in two volumes: `pgdata` (everything today) and `uploads` (`/app/storage/app`, message attachments).
 
 ```sh
 # backup
@@ -52,11 +82,13 @@ Restore into an empty database: drop and recreate it first (`dropdb` / `createdb
 
 ## Upgrade
 
-`git pull && docker compose up -d --build`. `migrate` runs before `app`, `worker` and `reverb` start. The framework is pinned in `docs/framework-pin.md`; do not bump it casually (0.x).
+Built from source: `git pull && docker compose up -d --build`. With the published image: `docker compose pull && docker compose up -d`. `migrate` runs before `app`, `worker` and `reverb` start. The framework is pinned in `docs/framework-pin.md`; do not bump it casually (0.x).
+
+Typing indicators need `REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM=members` in `.env` (the older example set `none`). Without it everything else works; the "is typing…" line just never appears.
 
 ## End-to-end test
 
-One Playwright spec drives a real stack through Caddy: it creates an invite with the CLI, registers, joins `#general`, sends a message and checks that a second browser sees it within 2 seconds. It needs a fresh stack (the invite email and registration are single-use):
+One Playwright spec drives a real stack through Caddy: it creates an invite with the CLI, registers, joins `#general`, sends a message and checks that a second browser sees it within 2 seconds, then attaches a file (stored on the `uploads` volume) and checks the teammate can download it and find a message through search. It needs a fresh stack (the invite email and registration are single-use):
 
 ```sh
 export COMPOSE_PROJECT_NAME=clask-e2e CLASK_HTTP_PORT=8081 CLASK_HTTPS_PORT=8444
@@ -94,4 +126,4 @@ Set `CLASK_HTTP_PORT` / `CLASK_HTTPS_PORT` (defaults 80/443) when something else
 - Reverb runs as one process with in-memory state: no horizontal scaling and connected clients reconnect on restart (the UI backfills missed messages). Fine for the intended ≤100 users.
 - Broadcasts are published synchronously from the request; if Reverb is down the message is still saved and a warning is logged.
 - No email: invites are links you hand over yourself.
-- Uploads are not implemented yet; the `uploads` volume is reserved.
+- Attachments are capped at 10 MB each (10 per message), served only through the app after a session check, and never deleted: unsent uploads and files of deleted messages stay on the `uploads` volume. Back it up with the recipe above and watch its size.

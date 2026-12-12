@@ -17,7 +17,7 @@ pub struct Register {
     #[validate(required, max_length(255))]
     name: String,
     #[transform(lowercase)]
-    #[validate(required, email, unique(User::email))]
+    #[validate(required, email)]
     email: String,
     #[validate(required, password)]
     password: Password,
@@ -37,6 +37,10 @@ pub async fn store(auth: Auth<User>, Valid(form): Valid<Register>) -> laravel::R
 
     if invite.email.to_lowercase() != form.email {
         invalid!(email => "This invitation was sent to a different email address.");
+    }
+    // After the token check, so a stranger cannot probe which emails have accounts.
+    if User::first_where(User::email.eq(form.email.as_str())).await?.is_some() {
+        invalid!(email => "The email has already been taken.");
     }
 
     let user = db::transaction(async |_tx| {

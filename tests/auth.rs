@@ -197,3 +197,30 @@ async fn second_registration_with_same_invite_is_rejected(app: Application) -> l
 
     Ok(())
 }
+
+#[laravel::test]
+async fn registration_does_not_reveal_which_emails_have_accounts(app: Application) -> laravel::Result<()> {
+    let (workspace, admin) = workspace_with_admin().await?;
+    let invite = invite_for(&workspace, &admin, "new@example.com", 24, false).await?;
+    let attempt = |token: String, email: &'static str| {
+        app.post("/register").form([
+            ("token", token),
+            ("name", "Someone".to_owned()),
+            ("email", email.to_owned()),
+            ("password", "correct-horse-battery".to_owned()),
+        ])
+    };
+
+    // A stranger with a bad token gets the same answer for a taken and a free email.
+    let taken = attempt("wrong".into(), admin.email.clone().leak()).await;
+    let free = attempt("wrong".into(), "nobody@example.com").await;
+    taken.assert_invalid(&["token"]);
+    free.assert_invalid(&["token"]);
+
+    // With a real token, a taken address is still reported to its invitee.
+    attempt(invite.token.clone(), admin.email.clone().leak())
+        .await
+        .assert_invalid(&["email"]);
+
+    Ok(())
+}

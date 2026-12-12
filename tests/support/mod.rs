@@ -69,6 +69,16 @@ pub async fn message(channel: &Channel, author: &User, body: &str) -> laravel::R
     .await
 }
 
+pub async fn reply(channel: &Channel, author: &User, root: &Message, body: &str) -> laravel::Result<Message> {
+    create!(Message {
+        channel_id: channel.id,
+        user_id: author.id,
+        parent_id: root.id,
+        body: body,
+    })
+    .await
+}
+
 pub struct Room {
     pub workspace: Workspace,
     pub channel: Channel,

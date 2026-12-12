@@ -26,13 +26,13 @@ export default function Login() {
                             required
                             error={errors.password}
                         />
-                        <label className="mb-4 flex items-center gap-2 text-sm text-neutral-300">
+                        <label className="mb-4 flex items-center gap-2 text-sm">
                             <input type="checkbox" name="remember" value="true" /> Remember me
                         </label>
                         <button
                             type="submit"
                             disabled={processing}
-                            className="w-full rounded-md bg-violet-600 py-2 text-sm font-medium hover:bg-violet-500 disabled:opacity-60"
+                            className="w-full rounded-md bg-brand py-2.5 text-[15px] font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
                         >
                             {processing ? 'Signing in…' : 'Sign in'}
                         </button>
