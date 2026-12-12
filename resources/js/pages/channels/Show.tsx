@@ -244,6 +244,7 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
                 {isMember ? (
                     <Composer
                         url={`/channels/${channel.name}/messages`}
+                        uploadUrl={`/channels/${channel.name}/files`}
                         label={`Message ${title}`}
                         members={everyone}
                         onSent={created}
@@ -265,6 +266,7 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
             {thread && (
                 <ThreadPanel
                     thread={thread}
+                    uploadUrl={`/channels/${channel.name}/files`}
                     me={user.id}
                     members={everyone}
                     emoji={emoji}

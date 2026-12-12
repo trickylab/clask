@@ -6,7 +6,9 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Channel, ChannelPolicy, Reaction, ReactionView, User, WorkspaceMember};
+use crate::models::{
+    Attachment, AttachmentView, Channel, ChannelPolicy, Reaction, ReactionView, User, WorkspaceMember,
+};
 
 #[model]
 pub struct Message {
@@ -36,6 +38,7 @@ pub struct MessageView {
     pub created_at: Timestamp,
     pub parent_id: Option<u64>,
     pub reactions: Vec<ReactionView>,
+    pub attachments: Vec<AttachmentView>,
     pub reply_count: u64,
     pub last_reply_at: Option<Timestamp>,
 }
@@ -176,10 +179,12 @@ impl Message {
     async fn decorate(mut views: Vec<MessageView>) -> laravel::Result<Vec<MessageView>> {
         let ids: Vec<u64> = views.iter().map(|view| view.id).collect();
         let mut reactions = Reaction::grouped(&ids).await?;
+        let mut attachments = Attachment::grouped(&ids).await?;
         let stats = Self::reply_stats(&ids).await?;
 
         for view in &mut views {
             view.reactions = reactions.remove(&view.id).unwrap_or_default();
+            view.attachments = attachments.remove(&view.id).unwrap_or_default();
             let stat = stats.get(&view.id).copied().unwrap_or_default();
             view.reply_count = stat.count;
             view.last_reply_at = stat.last_reply_at;
@@ -199,6 +204,7 @@ impl Message {
             created_at: self.created_at,
             parent_id: self.parent_id,
             reactions: Vec::new(),
+            attachments: Vec::new(),
             reply_count: 0,
             last_reply_at: None,
         }

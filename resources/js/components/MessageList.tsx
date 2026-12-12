@@ -6,6 +6,7 @@ import { isSubmitKey } from '../lib/keys';
 import { buildTimeline } from '../lib/timeline';
 import { decodeMentions, encodeMentions, mentionsUser } from '../lib/mentions';
 import type { Member, Message } from '../types';
+import Attachments from './Attachments';
 import Avatar from './Avatar';
 import FormattedText from './FormattedText';
 import Icon from './Icon';
@@ -53,7 +54,7 @@ export default function MessageList({
     const [picking, setPicking] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
-    const { ref, unseen, scrollToBottom, onScroll } = useStickToBottom(messages, currentUserId);
+    const { ref, unseen, scrollToBottom, onScroll, keepPinned } = useStickToBottom(messages, currentUserId);
     const timeline = useMemo(() => buildTimeline(messages), [messages]);
 
     // A remote delete must not leave an editor or confirm bar pointing at a row that no longer exists.
@@ -232,8 +233,11 @@ export default function MessageList({
                                     </div>
                                 ) : (
                                     <div>
-                                        <FormattedText body={message.body} members={members} me={currentUserId} />
+                                        {message.body && (
+                                            <FormattedText body={message.body} members={members} me={currentUserId} />
+                                        )}
                                         {message.editedAt && <span className="text-xs text-ink-muted">(edited)</span>}
+                                        <Attachments items={message.attachments} onLoad={keepPinned} />
                                     </div>
                                 )}
                                 {message.reactions.length > 0 && (

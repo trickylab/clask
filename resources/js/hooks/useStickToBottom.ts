@@ -10,7 +10,13 @@ const NEAR_BOTTOM_PX = 80;
 export function useStickToBottom(
     messages: Message[],
     currentUserId: number,
-): { ref: RefObject<HTMLOListElement | null>; unseen: number; scrollToBottom: () => void; onScroll: () => void } {
+): {
+    ref: RefObject<HTMLOListElement | null>;
+    unseen: number;
+    scrollToBottom: () => void;
+    onScroll: () => void;
+    keepPinned: () => void;
+} {
     const ref = useRef<HTMLOListElement | null>(null);
     const [unseen, setUnseen] = useState(0);
     const first = useRef<{ id: number; offset: number } | null>(null);
@@ -28,6 +34,12 @@ export function useStickToBottom(
         if (el) el.scrollTop = el.scrollHeight;
         pinned.current = true;
         setUnseen(0);
+    }, []);
+
+    // A picture finishing loading makes its row taller; someone reading the bottom stays at the bottom.
+    const keepPinned = useCallback(() => {
+        const el = ref.current;
+        if (el && pinned.current) el.scrollTop = el.scrollHeight;
     }, []);
 
     const onScroll = useCallback(() => {
@@ -84,5 +96,5 @@ export function useStickToBottom(
         first.current = oldestId === null ? null : { id: oldestId, offset: anchorEl?.offsetTop ?? 0 };
     });
 
-    return { ref, unseen, scrollToBottom, onScroll };
+    return { ref, unseen, scrollToBottom, onScroll, keepPinned };
 }

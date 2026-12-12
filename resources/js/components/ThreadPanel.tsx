@@ -9,6 +9,7 @@ import MessageList from './MessageList';
 
 interface Props {
     thread: Thread;
+    uploadUrl: string;
     me: number;
     members: Member[];
     emoji: string[];
@@ -25,6 +26,7 @@ interface Props {
 
 export default function ThreadPanel({
     thread,
+    uploadUrl,
     me,
     members,
     emoji,
@@ -84,6 +86,7 @@ export default function ThreadPanel({
                 <Composer
                     id="thread-composer"
                     url={`/messages/${rootId}/replies`}
+                    uploadUrl={uploadUrl}
                     label="Reply…"
                     autoFocus={window.matchMedia('(pointer: fine)').matches}
                     members={members}

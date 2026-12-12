@@ -3,6 +3,7 @@ pub mod channel_members;
 pub mod channel_reads;
 pub mod channels;
 pub mod direct_messages;
+pub mod files;
 pub mod home;
 pub mod invites;
 pub mod members;

@@ -1,10 +1,10 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::Throttle;
+use laravel::http::middleware::{LimitUploads, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    channel_invitations, channel_members, channel_reads, channels, direct_messages, home, invites, members, messages,
-    passwords, profiles, reactions, registrations, replies, search, sessions,
+    channel_invitations, channel_members, channel_reads, channels, direct_messages, files, home, invites, members,
+    messages, passwords, profiles, reactions, registrations, replies, search, sessions,
 };
 
 pub fn routes(route: &mut Router) {
@@ -30,6 +30,11 @@ pub fn routes(route: &mut Router) {
         route.delete("/channels/{channel:name}/members", channel_members::destroy);
         route.post("/channels/{channel:name}/invitations", channel_invitations::store);
         route.post("/channels/{channel:name}/read", channel_reads::store);
+        route
+            .post("/channels/{channel:name}/files", files::store)
+            .middleware(LimitUploads::megabytes(12))
+            .middleware(Throttle::per_minute(60).bucket("upload"));
+        route.get("/files/{attachment}", files::show);
         route.post("/dms", direct_messages::store);
         route.get("/members", members::index);
         route.get("/search", search::index);

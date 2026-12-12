@@ -13,6 +13,7 @@ const message = (over: Partial<Message> = {}): Message => ({
     createdAt: '2026-12-12T10:00:00Z',
     parentId: null,
     reactions: [],
+    attachments: [],
     replyCount: 0,
     lastReplyAt: null,
     ...over,

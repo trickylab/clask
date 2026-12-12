@@ -1,3 +1,4 @@
+mod attachment;
 mod channel;
 mod channel_member;
 mod invite;
@@ -8,6 +9,7 @@ mod user;
 mod workspace;
 mod workspace_member;
 
+pub use attachment::{Attachment, AttachmentView};
 pub use channel::{Channel, ChannelPolicy};
 pub use channel_member::ChannelMember;
 pub use invite::{Invite, validate_invite};

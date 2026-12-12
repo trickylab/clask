@@ -1,15 +1,46 @@
 use laravel::http::{Created, NoContent};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::invalid;
 
 use crate::events::{MessageCreated, MessageDeleted, MessageUpdated};
-use crate::models::{Channel, ChannelPolicy, Message, MessagePolicy, MessageView, User};
+use crate::models::{Attachment, Channel, ChannelPolicy, Message, MessagePolicy, MessageView, User};
 
 #[laravel::input(fills = Message)]
 #[validate(authenticated)]
 pub struct MessageBody {
     #[validate(required, max_length(10000))]
     body: String,
+}
+
+// A message or a reply: text, files already uploaded to this channel, or both.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewMessage {
+    #[validate(max_length(10000))]
+    body: Option<String>,
+    #[serde(default)]
+    #[validate(max_items(10))]
+    attachment_ids: Vec<u64>,
+}
+
+impl NewMessage {
+    pub fn body(&self) -> String {
+        self.body.clone().unwrap_or_default()
+    }
+
+    pub async fn files(&self, user: &User, channel: &Channel) -> laravel::Result<Vec<u64>> {
+        if self.body().trim().is_empty() && self.attachment_ids.is_empty() {
+            invalid!(body => "Write a message or attach a file.");
+        }
+
+        let mut ids = self.attachment_ids.clone();
+        ids.sort_unstable();
+        ids.dedup();
+        Attachment::ensure_attachable(&ids, user.id, channel.id).await?;
+
+        Ok(ids)
+    }
 }
 
 #[laravel::query]
@@ -34,18 +65,20 @@ pub async fn index(
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     channel: Channel,
-    Valid(input): Valid<MessageBody>,
+    Valid(input): Valid<NewMessage>,
 ) -> laravel::Result<Created<MessageView>> {
     user.authorize(MessagePolicy::create, &channel).await?;
+    let files = input.files(&user, &channel).await?;
 
     let message = create!(Message {
         channel_id: channel.id,
         user_id: user.id,
-        ..input
+        body: input.body(),
     })
     .await?;
+    Attachment::attach(&files, message.id).await?;
 
-    let view = message.view(&user);
+    let view = message.hydrated(&user).await?;
     publish(MessageCreated { message: view.clone() }.dispatch()).await;
 
     Ok(Created(view))

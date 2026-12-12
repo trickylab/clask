@@ -5,15 +5,8 @@ use laravel::validation::invalid;
 use serde_json::{Value, json};
 
 use crate::events::{MessageCreated, RepliesChanged};
-use crate::http::handlers::messages::publish;
-use crate::models::{Channel, ChannelPolicy, Message, MessagePolicy, MessageView, User};
-
-#[laravel::input(fills = Message)]
-#[validate(authenticated)]
-pub struct ReplyBody {
-    #[validate(required, max_length(10000))]
-    body: String,
-}
+use crate::http::handlers::messages::{NewMessage, publish};
+use crate::models::{Attachment, Channel, ChannelPolicy, Message, MessagePolicy, MessageView, User};
 
 pub async fn index(Authenticated(user): Authenticated<User>, root: Message) -> laravel::Result<Json<Value>> {
     laravel::abort_if(root.deleted_at.is_some() || root.parent_id.is_some(), 404)?;
@@ -37,7 +30,7 @@ pub async fn index(Authenticated(user): Authenticated<User>, root: Message) -> l
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     root: Message,
-    Valid(input): Valid<ReplyBody>,
+    Valid(input): Valid<NewMessage>,
 ) -> laravel::Result<Created<MessageView>> {
     laravel::abort_if(root.deleted_at.is_some(), 404)?;
     let channel = Channel::find_or_fail(root.channel_id).await?;
@@ -45,16 +38,18 @@ pub async fn store(
     if root.parent_id.is_some() {
         invalid!(body => "Replies cannot be nested.");
     }
+    let files = input.files(&user, &channel).await?;
 
     let reply = create!(Message {
         channel_id: root.channel_id,
         user_id: user.id,
         parent_id: root.id,
-        ..input
+        body: input.body(),
     })
     .await?;
+    Attachment::attach(&files, reply.id).await?;
 
-    let view = reply.view(&user);
+    let view = reply.hydrated(&user).await?;
     publish(MessageCreated { message: view.clone() }.dispatch()).await;
     announce(root.id, root.channel_id).await;
 

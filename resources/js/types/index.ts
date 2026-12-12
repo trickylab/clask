@@ -8,8 +8,17 @@ export interface Message {
     createdAt: string;
     parentId: number | null;
     reactions: Reaction[];
+    attachments: Attachment[];
     replyCount: number;
     lastReplyAt: string | null;
+}
+
+export interface Attachment {
+    id: number;
+    name: string;
+    size: number;
+    contentType: string;
+    isImage: boolean;
 }
 
 export interface Reaction {
