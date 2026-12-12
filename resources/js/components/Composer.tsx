@@ -1,17 +1,29 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { api } from '../lib/api';
 import type { Message } from '../types';
+import Icon from './Icon';
 
 interface Props {
     channelName: string;
     onSent: (message: Message) => void;
 }
 
+const MAX_HEIGHT_PX = 200;
+
 export default function Composer({ channelName, onSent }: Props) {
     const [body, setBody] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [sending, setSending] = useState(false);
+    const field = useRef<HTMLTextAreaElement>(null);
+
+    // Grow with the text up to about 8 lines, then scroll inside.
+    useLayoutEffect(() => {
+        const el = field.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT_PX)}px`;
+    }, [body]);
 
     async function send() {
         if (!body.trim() || sending) return;
@@ -28,39 +40,58 @@ export default function Composer({ channelName, onSent }: Props) {
         }
     }
 
+    const empty = !body.trim();
+
     return (
         <form
             onSubmit={(event) => {
                 event.preventDefault();
                 void send();
             }}
-            className="border-t border-neutral-800 p-4"
+            className="px-5 pt-1 pb-4"
         >
-            <label htmlFor="composer" className="sr-only">
-                Message #{channelName}
-            </label>
-            <textarea
-                id="composer"
-                value={body}
-                rows={2}
-                maxLength={10000}
-                placeholder={`Message #${channelName}`}
-                onChange={(event) => setBody(event.target.value)}
-                onKeyDown={(event) => {
-                    if (
-                        event.key === 'Enter' &&
-                        !event.shiftKey &&
-                        !event.nativeEvent.isComposing &&
-                        event.keyCode !== 229
-                    ) {
-                        event.preventDefault();
-                        void send();
-                    }
-                }}
-                className="w-full resize-none rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm outline-none focus:border-violet-500"
-            />
+            <div className="rounded-lg border border-line-strong bg-white focus-within:border-ink-muted focus-within:shadow-[0_0_0_1px_var(--color-ink-muted)]">
+                <label htmlFor="composer" className="sr-only">
+                    Message #{channelName}
+                </label>
+                <textarea
+                    id="composer"
+                    ref={field}
+                    value={body}
+                    rows={1}
+                    maxLength={10000}
+                    placeholder={`Message #${channelName}`}
+                    onChange={(event) => setBody(event.target.value)}
+                    onKeyDown={(event) => {
+                        if (
+                            event.key === 'Enter' &&
+                            !event.shiftKey &&
+                            !event.nativeEvent.isComposing &&
+                            event.keyCode !== 229
+                        ) {
+                            event.preventDefault();
+                            void send();
+                        }
+                    }}
+                    className="block w-full resize-none bg-transparent px-3 pt-3 pb-1 text-[15px] leading-[1.46] outline-none placeholder:text-ink-muted focus-visible:outline-none"
+                />
+                <div className="flex items-center justify-between px-2 pb-2">
+                    <p className="pl-1 text-xs text-ink-muted">
+                        <kbd className="font-sans font-semibold">Shift + Enter</kbd> for a new line
+                    </p>
+                    <button
+                        type="submit"
+                        disabled={empty || sending}
+                        aria-label="Send message"
+                        className="flex items-center gap-1.5 rounded-md bg-send px-3 py-1.5 text-sm font-semibold text-white hover:bg-send-hover disabled:bg-wash disabled:text-ink-muted"
+                    >
+                        <Icon name="send" size={14} />
+                        Send
+                    </button>
+                </div>
+            </div>
             {error && (
-                <p role="alert" className="mt-1 text-sm text-red-400">
+                <p role="alert" className="mt-1 text-sm text-danger">
                     {error}
                 </p>
             )}

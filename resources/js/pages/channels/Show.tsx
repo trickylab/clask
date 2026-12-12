@@ -2,6 +2,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 import Composer from '../../components/Composer';
+import Icon from '../../components/Icon';
 import MessageList from '../../components/MessageList';
 import AppShell from '../../layouts/AppShell';
 import { useChannelRealtime } from '../../hooks/useChannelRealtime';
@@ -65,17 +66,22 @@ function ChannelView({ channel, isMember, messages: newestFirst }: Props) {
     return (
         <div className="flex min-h-0 flex-1 flex-col">
             <Head title={`#${channel.name}`} />
-            <header className="border-b border-neutral-800 py-3 pr-4 pl-14 md:pl-4">
-                <h1 className="font-semibold">#{channel.name}</h1>
-                {channel.topic && <p className="text-sm text-neutral-400">{channel.topic}</p>}
+            <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line py-2 pr-5 pl-14 md:pl-5">
+                <h1 className="flex shrink-0 items-center gap-1.5 text-lg font-black">
+                    <Icon name={channel.is_private ? 'lock' : 'hash'} size={16} />
+                    {channel.name}
+                </h1>
+                {channel.topic && (
+                    <p className="truncate border-l border-line pl-3 text-sm text-ink-muted">{channel.topic}</p>
+                )}
             </header>
             {status !== 'connected' && (
-                <p role="status" className="bg-amber-900/40 px-4 py-1 text-xs text-amber-200">
+                <p role="status" className="bg-warn-bg px-5 py-1 text-sm text-warn-ink">
                     {status === 'connecting' ? 'Connecting…' : 'Reconnecting… messages may be delayed'}
                 </p>
             )}
             {loadError && (
-                <p role="alert" className="bg-red-900/40 px-4 py-1 text-xs text-red-200">
+                <p role="alert" className="bg-[#fde8ec] px-5 py-1 text-sm text-danger">
                     Could not load messages. Check your connection and try again.
                 </p>
             )}
@@ -93,11 +99,12 @@ function ChannelView({ channel, isMember, messages: newestFirst }: Props) {
                     onSent={(message) => setMessages((current) => mergeById(current, [message]))}
                 />
             ) : (
-                <div className="border-t border-neutral-800 p-4">
+                <div className="flex items-center justify-between gap-3 border-t border-line bg-wash px-5 py-3">
+                    <p className="text-sm text-ink-muted">You are viewing #{channel.name}.</p>
                     <button
                         type="button"
                         onClick={() => router.post(`/channels/${channel.name}/members`)}
-                        className="rounded-md bg-violet-600 px-4 py-2 text-sm font-medium hover:bg-violet-500"
+                        className="rounded-md bg-send px-4 py-1.5 text-sm font-semibold text-white hover:bg-send-hover"
                     >
                         Join #{channel.name}
                     </button>
