@@ -42,6 +42,9 @@ pub async fn show(Authenticated(user): Authenticated<User>, channel: Channel) ->
     user.authorize(ChannelPolicy::view, &channel).await?;
 
     let is_member = channel.has_member(&user).await?;
+    if is_member {
+        ChannelMember::mark_read_to_newest(channel.id, user.id).await?;
+    }
     let members = channel.members().await?;
     let messages: Vec<MessageView> = Message::page(channel.id, None, Message::PAGE_SIZE)
         .await?

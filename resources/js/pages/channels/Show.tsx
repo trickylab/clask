@@ -159,6 +159,7 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
                 <MessageList
                     messages={messages}
                     currentUserId={user.id}
+                    members={everyone}
                     canLoadOlder={canLoadOlder}
                     onLoadOlder={() => void loadOlder()}
                     onEdited={(edited) =>
@@ -169,6 +170,7 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
                 {isMember ? (
                     <Composer
                         channelName={channel.name}
+                        members={everyone}
                         onSent={(message) => setMessages((current) => mergeById(current, [message]))}
                     />
                 ) : (

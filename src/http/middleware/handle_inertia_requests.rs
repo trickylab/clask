@@ -2,7 +2,7 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{Channel, User, Workspace, WorkspaceMember};
+use crate::models::{Channel, Unread, User, Workspace, WorkspaceMember};
 
 pub struct HandleInertiaRequests;
 
@@ -17,6 +17,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             Some(workspace) => workspace.members().await?,
             None => Vec::new(),
         };
+        let unread_for = user.clone();
         let is_admin = match (&workspace, &user) {
             (Some(workspace), Some(user)) => WorkspaceMember::is_admin(workspace.id, user.id).await?,
             _ => false,
@@ -28,6 +29,11 @@ impl inertia::Middleware for HandleInertiaRequests {
             user => user.map(|user| json!({ "id": user.id, "name": user.name })),
             workspace => workspace.map(|workspace| workspace.name),
             isAdmin => is_admin,
+            // Lazy: the channel being opened marks itself read in its handler, which runs after `share`.
+            unread => inertia::lazy(async move || match &unread_for {
+                Some(user) => Unread::for_user(user).await.unwrap_or_default(),
+                None => Default::default(),
+            }),
             members => members
                 .iter()
                 .map(|member| json!({ "id": member.user_id, "name": member.user.name, "role": member.role }))

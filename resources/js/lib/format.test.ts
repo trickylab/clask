@@ -100,3 +100,15 @@ test('hostile unclosed markers parse in linear time', () => {
     for (const body of [' *a'.repeat(3300), '*a '.repeat(3300), '(*a '.repeat(2500), ' _a'.repeat(3300)]) parse(body);
     expect(performance.now() - started).toBeLessThan(60);
 });
+
+test('a mention token becomes a mention node', () => {
+    expect(inline('hi <@7>!')).toEqual([t('hi '), { type: 'mention', userId: 7 }, t('!')]);
+});
+
+test('a mention inside code stays literal', () => {
+    expect(inline('`<@7>`')).toEqual([{ type: 'code', text: '<@7>' }]);
+});
+
+test('a malformed token stays text', () => {
+    expect(inline('<@abc> <@> <@1')).toEqual([t('<@abc> <@> <@1')]);
+});

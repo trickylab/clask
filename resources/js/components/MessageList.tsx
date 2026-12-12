@@ -4,7 +4,8 @@ import { useStickToBottom } from '../hooks/useStickToBottom';
 import { api } from '../lib/api';
 import { isSubmitKey } from '../lib/keys';
 import { buildTimeline } from '../lib/timeline';
-import type { Message } from '../types';
+import { decodeMentions, encodeMentions, mentionsUser } from '../lib/mentions';
+import type { Member, Message } from '../types';
 import Avatar from './Avatar';
 import FormattedText from './FormattedText';
 import Icon from './Icon';
@@ -12,6 +13,7 @@ import Icon from './Icon';
 interface Props {
     messages: Message[];
     currentUserId: number;
+    members: Member[];
     canLoadOlder: boolean;
     onLoadOlder: () => void;
     onEdited: (message: Message) => void;
@@ -25,6 +27,7 @@ const shortTime = (iso: string) => time(iso).replace(/\s?[AP]M$/i, '');
 export default function MessageList({
     messages,
     currentUserId,
+    members,
     canLoadOlder,
     onLoadOlder,
     onEdited,
@@ -59,7 +62,8 @@ export default function MessageList({
     async function saveEdit() {
         if (!editing || busy || !editing.body.trim()) return;
 
-        const { id, body } = editing;
+        const { id } = editing;
+        const body = encodeMentions(editing.body, members);
         if (body === messages.find((message) => message.id === id)?.body) return closeEditor(id);
 
         setBusy(true);
@@ -143,7 +147,7 @@ export default function MessageList({
                             tabIndex={mine ? -1 : undefined}
                             className={`group relative flex gap-2 px-5 hover:bg-wash focus-within:bg-wash ${
                                 grouped ? 'py-px' : 'mt-2 pt-1 pb-px'
-                            }`}
+                            } ${mentionsUser(message.body, currentUserId) && !mine ? 'bg-[#fef8e1] hover:bg-[#fcf0c4]' : ''}`}
                         >
                             <div className="w-9 shrink-0 pt-0.5">
                                 {grouped ? (
@@ -211,7 +215,7 @@ export default function MessageList({
                                     </div>
                                 ) : (
                                     <div>
-                                        <FormattedText body={message.body} />
+                                        <FormattedText body={message.body} members={members} me={currentUserId} />
                                         {message.editedAt && <span className="text-xs text-ink-muted">(edited)</span>}
                                     </div>
                                 )}
@@ -254,7 +258,10 @@ export default function MessageList({
                                                 data-action="edit"
                                                 onClick={() => {
                                                     setConfirming(null);
-                                                    setEditing({ id: message.id, body: message.body });
+                                                    setEditing({
+                                                        id: message.id,
+                                                        body: decodeMentions(message.body, members),
+                                                    });
                                                 }}
                                                 className="rounded-md p-1.5 text-ink-muted hover:bg-wash hover:text-ink"
                                             >

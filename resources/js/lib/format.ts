@@ -2,7 +2,8 @@ export type Inline =
     | { type: 'text'; text: string }
     | { type: 'bold' | 'italic' | 'strike'; children: Inline[] }
     | { type: 'code'; text: string }
-    | { type: 'link'; href: string };
+    | { type: 'link'; href: string }
+    | { type: 'mention'; userId: number };
 
 export type Block =
     | { type: 'paragraph'; children: Inline[] }
@@ -75,6 +76,16 @@ function parseInline(text: string): Inline[] {
             buffer += fence;
             i += run;
             continue;
+        }
+
+        if (char === '<' && text[i + 1] === '@') {
+            const token = /^<@(\d{1,18})>/.exec(text.slice(i, i + 24));
+            if (token) {
+                flush();
+                out.push({ type: 'mention', userId: Number(token[1]) });
+                i += token[0].length;
+                continue;
+            }
         }
 
         if ((char === 'h' || char === 'H') && (isSpace(before) || before === '(')) {

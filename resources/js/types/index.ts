@@ -6,6 +6,7 @@ export interface Message {
     body: string;
     editedAt: string | null;
     createdAt: string;
+    parentId?: number | null;
 }
 
 export interface Channel {
@@ -28,4 +29,5 @@ export type Shared = {
     members: Member[];
     channels: { id: number; name: string; isPrivate: boolean }[];
     status: string | null;
+    unread: Record<number, { count: number; mentions: number }>;
 };

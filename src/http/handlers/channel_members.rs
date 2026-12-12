@@ -33,6 +33,7 @@ pub async fn add(channel: &Channel, user_id: u64) -> laravel::Result<()> {
             user_id: user_id,
         })
         .await?;
+        ChannelMember::mark_read_to_newest(channel.id, user_id).await?;
     }
 
     Ok(())

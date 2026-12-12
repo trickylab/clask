@@ -1,5 +1,6 @@
 pub mod channel_invitations;
 pub mod channel_members;
+pub mod channel_reads;
 pub mod channels;
 pub mod home;
 pub mod invites;

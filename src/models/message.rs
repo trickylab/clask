@@ -50,6 +50,15 @@ impl Message {
         query.order_by(Message::id.desc()).limit(limit).get().await
     }
 
+    pub async fn newest_id(channel_id: u64) -> laravel::Result<Option<u64>> {
+        Message::query()
+            .filter(Message::channel_id.eq(channel_id) & Message::deleted_at.is_null())
+            .order_by(Message::id.desc())
+            .first()
+            .await
+            .map(|message| message.map(|message| message.id))
+    }
+
     pub fn view(&self, author: &User) -> MessageView {
         MessageView {
             id: self.id,

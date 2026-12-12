@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 import Avatar from '../components/Avatar';
 import Icon from '../components/Icon';
+import UnreadProvider, { useUnread } from '../components/UnreadProvider';
 
 interface SidebarChannel {
     id: number;
@@ -17,6 +18,15 @@ interface Shared extends Record<string, unknown> {
 }
 
 export default function AppShell({ children }: { children: ReactNode }) {
+    return (
+        <UnreadProvider>
+            <Shell>{children}</Shell>
+        </UnreadProvider>
+    );
+}
+
+function Shell({ children }: { children: ReactNode }) {
+    const unread = useUnread();
     const { url, props } = usePage<Shared>();
     const { user, workspace, channels } = props;
     const [open, setOpen] = useState(false);
@@ -109,6 +119,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     <ul>
                         {channels.map((channel) => {
                             const active = url === `/channels/${channel.name}`;
+                            const state = unread[channel.id];
+                            const isUnread = !active && !!state && state.count + state.mentions > 0;
 
                             return (
                                 <li key={channel.id}>
@@ -119,12 +131,21 @@ export default function AppShell({ children }: { children: ReactNode }) {
                                         className={`flex h-7 items-center gap-2 rounded-md px-2 text-[15px] ${
                                             active
                                                 ? 'bg-sidebar-active font-semibold text-white'
-                                                : 'text-sidebar-text hover:bg-sidebar-hover'
+                                                : isUnread
+                                                  ? 'font-bold text-white hover:bg-sidebar-hover'
+                                                  : 'text-sidebar-text hover:bg-sidebar-hover'
                                         }`}
                                     >
                                         <Icon name={channel.isPrivate ? 'lock' : 'hash'} size={14} />
                                         <span className="truncate">{channel.name}</span>
                                         {channel.isPrivate && <span className="sr-only">(private)</span>}
+                                        {isUnread && state.mentions > 0 && (
+                                            <span className="ml-auto rounded-full bg-danger px-1.5 text-xs font-bold text-white">
+                                                {state.mentions}
+                                                <span className="sr-only"> mentions</span>
+                                            </span>
+                                        )}
+                                        {isUnread && state.mentions === 0 && <span className="sr-only">(unread)</span>}
                                     </Link>
                                 </li>
                             );
