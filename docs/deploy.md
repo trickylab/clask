@@ -88,7 +88,7 @@ Typing indicators need `REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM=members` in `.env` 
 
 ## End-to-end test
 
-One Playwright spec drives a real stack through Caddy: it creates an invite with the CLI, registers, joins `#general`, sends a message and checks that a second browser sees it within 2 seconds. It needs a fresh stack (the invite email and registration are single-use):
+One Playwright spec drives a real stack through Caddy: it creates an invite with the CLI, registers, joins `#general`, sends a message and checks that a second browser sees it within 2 seconds, then attaches a file (stored on the `uploads` volume) and checks the teammate can download it and find a message through search. It needs a fresh stack (the invite email and registration are single-use):
 
 ```sh
 export COMPOSE_PROJECT_NAME=clask-e2e CLASK_HTTP_PORT=8081 CLASK_HTTPS_PORT=8444
