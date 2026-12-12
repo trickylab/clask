@@ -138,16 +138,19 @@ function Shell({ children }: { children: ReactNode }) {
                     <ul className="mb-3">
                         {[
                             { href: '/channels', label: 'Browse channels', icon: 'hash' as const },
+                            { href: '/search', label: 'Search', icon: 'search' as const },
                             { href: '/members', label: 'People', icon: 'users' as const },
                             { href: '/settings', label: 'Settings', icon: 'settings' as const },
                         ].map((item) => (
                             <li key={item.href}>
                                 <Link
                                     href={item.href}
-                                    aria-current={url === item.href ? 'page' : undefined}
+                                    aria-current={
+                                        url === item.href || url.startsWith(`${item.href}?`) ? 'page' : undefined
+                                    }
                                     onClick={() => setOpen(false)}
                                     className={`flex h-7 items-center gap-2 rounded-md px-2 text-[15px] ${
-                                        url === item.href
+                                        url === item.href || url.startsWith(`${item.href}?`)
                                             ? 'bg-sidebar-active font-semibold text-white'
                                             : 'text-sidebar-text hover:bg-sidebar-hover'
                                     }`}

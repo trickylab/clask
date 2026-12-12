@@ -64,6 +64,60 @@ impl Message {
         query.order_by(Message::id.desc()).limit(limit).get().await
     }
 
+    pub const SEARCH_PAGE: u64 = 20;
+
+    // Newest first, one page plus one row so the caller knows whether more exist. Only what `user` may see: channels in
+    // their workspaces that are public or that they joined (a DM is a private channel of two), never deleted rows.
+    pub async fn search(
+        user: &User,
+        text: &str,
+        channel: Option<&str>,
+        before: Option<u64>,
+    ) -> laravel::Result<(Vec<Message>, bool)> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Ok((Vec::new(), false));
+        }
+
+        let user_id = user.id;
+        let channel = channel.unwrap_or_default().to_owned();
+        let before = before.map_or(i64::MAX, |id| id.min(i64::MAX as u64) as i64);
+        let limit = (Self::SEARCH_PAGE + 1) as i64;
+        let rows = laravel::db::query!(
+            "SELECT m.id AS id FROM messages m \
+             JOIN channels c ON c.id = m.channel_id \
+             WHERE m.deleted_at IS NULL AND c.archived_at IS NULL \
+               AND c.workspace_id IN (SELECT workspace_id FROM workspace_members WHERE user_id = {user_id}) \
+               AND (NOT c.is_private OR c.id IN (SELECT channel_id FROM channel_members WHERE user_id = {user_id})) \
+               AND ({channel} = '' OR c.name = {channel}) \
+               AND m.id < {before} \
+               AND to_tsvector('simple', regexp_replace(m.body, '<@[0-9]+>', ' ', 'g')) \
+                   @@ websearch_to_tsquery('simple', {text}) \
+             ORDER BY m.id DESC LIMIT {limit}"
+        )
+        .select()
+        .await?;
+
+        let mut ids = Vec::with_capacity(rows.len());
+        for row in rows {
+            ids.push(row.try_get::<i64>("id")? as u64);
+        }
+        let has_more = ids.len() as u64 > Self::SEARCH_PAGE;
+        ids.truncate(Self::SEARCH_PAGE as usize);
+        if ids.is_empty() {
+            return Ok((Vec::new(), false));
+        }
+
+        let messages = Message::query()
+            .with(Message::user)
+            .filter(Message::id.is_in(ids))
+            .order_by(Message::id.desc())
+            .get()
+            .await?;
+
+        Ok((messages, has_more))
+    }
+
     pub async fn newest_id(channel_id: u64) -> laravel::Result<Option<u64>> {
         Message::query()
             .filter(Message::channel_id.eq(channel_id) & Message::deleted_at.is_null())

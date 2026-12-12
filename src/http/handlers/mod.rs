@@ -12,4 +12,5 @@ pub mod profiles;
 pub mod reactions;
 pub mod registrations;
 pub mod replies;
+pub mod search;
 pub mod sessions;
