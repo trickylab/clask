@@ -1,16 +1,19 @@
+use std::collections::HashMap;
+
 use laravel::auth::{Access, policy};
 use laravel::model::{BelongsTo, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{Channel, ChannelPolicy, User, WorkspaceMember};
+use crate::models::{Channel, ChannelPolicy, Reaction, ReactionView, User, WorkspaceMember};
 
 #[model]
 pub struct Message {
     pub id: u64,
     pub channel_id: u64,
     pub user_id: u64,
+    pub parent_id: Option<u64>,
     pub body: String,
     pub edited_at: Option<Timestamp>,
     pub deleted_at: Option<Timestamp>,
@@ -31,17 +34,28 @@ pub struct MessageView {
     pub body: String,
     pub edited_at: Option<Timestamp>,
     pub created_at: Timestamp,
+    pub parent_id: Option<u64>,
+    pub reactions: Vec<ReactionView>,
+    pub reply_count: u64,
+    pub last_reply_at: Option<Timestamp>,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct ReplyStats {
+    pub count: u64,
+    pub last_reply_at: Option<Timestamp>,
 }
 
 impl Message {
     pub const PAGE_SIZE: u64 = 50;
     pub const MAX_PAGE_SIZE: u64 = 100;
+    pub const MAX_REPLIES: u64 = 500;
 
     pub async fn page(channel_id: u64, before: Option<u64>, limit: u64) -> laravel::Result<Vec<Message>> {
         let limit = limit.clamp(1, Self::MAX_PAGE_SIZE);
         let mut query = Message::query()
             .with(Message::user)
-            .filter(Message::channel_id.eq(channel_id) & Message::deleted_at.is_null());
+            .filter(Message::channel_id.eq(channel_id) & Message::deleted_at.is_null() & Message::parent_id.is_null());
 
         if let Some(before) = before {
             query = query.filter(Message::id.lt(before));
@@ -59,6 +73,67 @@ impl Message {
             .map(|message| message.map(|message| message.id))
     }
 
+    pub async fn replies(&self) -> laravel::Result<Vec<Message>> {
+        Message::query()
+            .with(Message::user)
+            .filter(Message::parent_id.eq(self.id) & Message::deleted_at.is_null())
+            .order_by(Message::id)
+            .limit(Self::MAX_REPLIES)
+            .get()
+            .await
+    }
+
+    // Live replies per root. A root with none is absent from the map.
+    pub async fn reply_stats(root_ids: &[u64]) -> laravel::Result<HashMap<u64, ReplyStats>> {
+        let mut stats = HashMap::new();
+        if root_ids.is_empty() {
+            return Ok(stats);
+        }
+
+        let rows = laravel::db::query!(
+            "SELECT parent_id, COUNT(*) AS replies, MAX(created_at) AS last_reply_at \
+             FROM messages WHERE parent_id IN ({...root_ids}) AND deleted_at IS NULL GROUP BY parent_id"
+        )
+        .select()
+        .await?;
+
+        for row in rows {
+            stats.insert(
+                row.try_get::<i64>("parent_id")? as u64,
+                ReplyStats {
+                    count: row.try_get::<i64>("replies")? as u64,
+                    last_reply_at: row.try_get("last_reply_at")?,
+                },
+            );
+        }
+
+        Ok(stats)
+    }
+
+    // Views with reactions and reply counts filled in; `view` alone is the bare row.
+    pub async fn views(messages: &[Message]) -> laravel::Result<Vec<MessageView>> {
+        Self::decorate(messages.iter().map(|message| message.view(&message.user)).collect()).await
+    }
+
+    pub async fn hydrated(&self, author: &User) -> laravel::Result<MessageView> {
+        Ok(Self::decorate(vec![self.view(author)]).await?.remove(0))
+    }
+
+    async fn decorate(mut views: Vec<MessageView>) -> laravel::Result<Vec<MessageView>> {
+        let ids: Vec<u64> = views.iter().map(|view| view.id).collect();
+        let mut reactions = Reaction::grouped(&ids).await?;
+        let stats = Self::reply_stats(&ids).await?;
+
+        for view in &mut views {
+            view.reactions = reactions.remove(&view.id).unwrap_or_default();
+            let stat = stats.get(&view.id).copied().unwrap_or_default();
+            view.reply_count = stat.count;
+            view.last_reply_at = stat.last_reply_at;
+        }
+
+        Ok(views)
+    }
+
     pub fn view(&self, author: &User) -> MessageView {
         MessageView {
             id: self.id,
@@ -68,6 +143,10 @@ impl Message {
             body: self.body.clone(),
             edited_at: self.edited_at,
             created_at: self.created_at,
+            parent_id: self.parent_id,
+            reactions: Vec::new(),
+            reply_count: 0,
+            last_reply_at: None,
         }
     }
 }

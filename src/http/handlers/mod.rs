@@ -8,5 +8,7 @@ pub mod members;
 pub mod messages;
 pub mod passwords;
 pub mod profiles;
+pub mod reactions;
 pub mod registrations;
+pub mod replies;
 pub mod sessions;

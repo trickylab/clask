@@ -7,7 +7,10 @@ import type { Member, Message } from '../types';
 import Icon from './Icon';
 
 interface Props {
-    channelName: string;
+    url: string;
+    label: string;
+    id?: string;
+    autoFocus?: boolean;
     members: Member[];
     onSent: (message: Message) => void;
 }
@@ -20,7 +23,7 @@ function activeMention(text: string, caret: number): { start: number; query: str
     return match ? { start: caret - match[2].length - 1, query: match[2] } : null;
 }
 
-export default function Composer({ channelName, members, onSent }: Props) {
+export default function Composer({ url, label, id = 'composer', autoFocus, members, onSent }: Props) {
     const [body, setBody] = useState('');
     const [caret, setCaret] = useState(0);
     const [picked, setPicked] = useState(0);
@@ -59,7 +62,7 @@ export default function Composer({ channelName, members, onSent }: Props) {
         setError(null);
         try {
             onSent(
-                await api<Message>('POST', `/channels/${channelName}/messages`, {
+                await api<Message>('POST', url, {
                     body: encodeMentions(sent, members),
                 }),
             );
@@ -106,16 +109,17 @@ export default function Composer({ channelName, members, onSent }: Props) {
                 </ul>
             )}
             <div className="rounded-lg border border-line-strong bg-white focus-within:border-ink-muted focus-within:shadow-[0_0_0_1px_var(--color-ink-muted)]">
-                <label htmlFor="composer" className="sr-only">
-                    Message #{channelName}
+                <label htmlFor={id} className="sr-only">
+                    {label}
                 </label>
                 <textarea
-                    id="composer"
+                    id={id}
                     ref={field}
+                    autoFocus={autoFocus}
                     value={body}
                     rows={1}
                     maxLength={10000}
-                    placeholder={`Message #${channelName}`}
+                    placeholder={label}
                     role="combobox"
                     aria-expanded={open}
                     aria-autocomplete="list"

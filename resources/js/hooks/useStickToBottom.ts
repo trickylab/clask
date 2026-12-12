@@ -68,6 +68,9 @@ export function useStickToBottom(
             } else {
                 setUnseen((count) => count + 1);
             }
+        } else if (pinned.current) {
+            // A row grew in place (reaction chip, reply count): a reader at the bottom stays at the bottom.
+            el.scrollTop = el.scrollHeight;
         }
 
         last.current = newestId;

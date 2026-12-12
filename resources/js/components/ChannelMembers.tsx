@@ -44,7 +44,7 @@ export default function ChannelMembers({ channelName, members, everyone, canAdd,
             aria-label="Channel members"
             className="flex w-full shrink-0 flex-col border-l border-line bg-white md:w-80"
         >
-            <header className="flex h-12 items-center justify-between border-b border-line px-4">
+            <header className="flex h-12 items-center justify-between border-b border-line pr-4 pl-14 md:pl-4">
                 <h2 className="font-bold">Members · {members.length}</h2>
                 <button
                     type="button"

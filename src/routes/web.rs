@@ -4,7 +4,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     channel_invitations, channel_members, channel_reads, channels, home, invites, members, messages, passwords,
-    profiles, registrations, sessions,
+    profiles, reactions, registrations, replies, sessions,
 };
 
 pub fn routes(route: &mut Router) {
@@ -39,6 +39,10 @@ pub fn routes(route: &mut Router) {
         route.post("/channels/{channel:name}/messages", messages::store);
         route.patch("/messages/{message}", messages::update);
         route.delete("/messages/{message}", messages::destroy);
+        route.post("/messages/{message}/reactions", reactions::store);
+        route.delete("/messages/{message}/reactions/{emoji}", reactions::destroy);
+        route.get("/messages/{message}/replies", replies::index);
+        route.post("/messages/{message}/replies", replies::store);
     });
 
     route.fallback(async || laravel::abort(404));

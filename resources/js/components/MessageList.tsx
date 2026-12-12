@@ -9,11 +9,19 @@ import type { Member, Message } from '../types';
 import Avatar from './Avatar';
 import FormattedText from './FormattedText';
 import Icon from './Icon';
+import { EmojiPicker, ReactionBar } from './Reactions';
 
 interface Props {
+    label?: string;
+    threaded?: boolean;
     messages: Message[];
     currentUserId: number;
     members: Member[];
+    emoji: string[];
+    canReact: boolean;
+    openThreadId: number | null;
+    onToggleReaction: (message: Message, emoji: string) => void;
+    onOpenThread: (message: Message) => void;
     canLoadOlder: boolean;
     onLoadOlder: () => void;
     onEdited: (message: Message) => void;
@@ -25,9 +33,16 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'nume
 const shortTime = (iso: string) => time(iso).replace(/\s?[AP]M$/i, '');
 
 export default function MessageList({
+    label = 'Messages',
+    threaded = false,
     messages,
     currentUserId,
     members,
+    emoji,
+    canReact,
+    openThreadId,
+    onToggleReaction,
+    onOpenThread,
     canLoadOlder,
     onLoadOlder,
     onEdited,
@@ -35,6 +50,7 @@ export default function MessageList({
 }: Props) {
     const [editing, setEditing] = useState<{ id: number; body: string } | null>(null);
     const [confirming, setConfirming] = useState<number | null>(null);
+    const [picking, setPicking] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const { ref, unseen, scrollToBottom, onScroll } = useStickToBottom(messages, currentUserId);
@@ -45,7 +61,8 @@ export default function MessageList({
         const exists = (id: number | undefined) => messages.some((message) => message.id === id);
         if (editing && !exists(editing.id)) setEditing(null);
         if (confirming !== null && !exists(confirming)) setConfirming(null);
-    }, [messages, editing, confirming]);
+        if (picking !== null && !exists(picking)) setPicking(null);
+    }, [messages, editing, confirming, picking]);
 
     // Focus must land somewhere sensible after a control unmounts, or keyboard users drop to <body>.
     function focusRow(id: number, action: 'edit' | 'delete') {
@@ -104,7 +121,7 @@ export default function MessageList({
                 onScroll={onScroll}
                 onKeyDown={(event) => event.key === 'Escape' && setConfirming(null)}
                 className="relative flex-1 overflow-y-auto pb-4"
-                aria-label="Messages"
+                aria-label={label}
             >
                 {canLoadOlder && (
                     <li className="py-3 text-center">
@@ -144,7 +161,7 @@ export default function MessageList({
                             key={message.id}
                             data-message-id={message.id}
                             // A tap focuses the row, which reveals its toolbar on touch screens that have no hover.
-                            tabIndex={mine ? -1 : undefined}
+                            tabIndex={-1}
                             className={`group relative flex gap-2 px-5 hover:bg-wash focus-within:bg-wash ${
                                 grouped ? 'py-px' : 'mt-2 pt-1 pb-px'
                             } ${mentionsUser(message.body, currentUserId) && !mine ? 'bg-[#fef8e1] hover:bg-[#fcf0c4]' : ''}`}
@@ -219,12 +236,37 @@ export default function MessageList({
                                         {message.editedAt && <span className="text-xs text-ink-muted">(edited)</span>}
                                     </div>
                                 )}
+                                {message.reactions.length > 0 && (
+                                    <ReactionBar
+                                        reactions={message.reactions}
+                                        me={currentUserId}
+                                        members={members}
+                                        canReact={canReact}
+                                        onToggle={(glyph) => onToggleReaction(message, glyph)}
+                                    />
+                                )}
+                                {!threaded && message.replyCount > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onOpenThread(message)}
+                                        title={
+                                            message.lastReplyAt ? `Last reply ${time(message.lastReplyAt)}` : undefined
+                                        }
+                                        className={`mt-1 -ml-1 rounded px-1 text-xs font-semibold text-link hover:bg-white hover:underline ${
+                                            openThreadId === message.id ? 'bg-white' : ''
+                                        }`}
+                                    >
+                                        {message.replyCount} {message.replyCount === 1 ? 'reply' : 'replies'}
+                                    </button>
+                                )}
                             </div>
 
-                            {mine && !isEditing && (
+                            {!isEditing && (
                                 <div
                                     className={`absolute -top-3 right-5 flex items-center rounded-lg border border-line bg-white p-0.5 shadow-sm group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 ${
-                                        confirming === message.id ? '' : 'pointer-events-none opacity-0'
+                                        confirming === message.id || picking === message.id
+                                            ? ''
+                                            : 'pointer-events-none opacity-0'
                                     }`}
                                 >
                                     {confirming === message.id ? (
@@ -251,33 +293,73 @@ export default function MessageList({
                                         </>
                                     ) : (
                                         <>
-                                            <button
-                                                type="button"
-                                                aria-label="Edit message"
-                                                title="Edit message"
-                                                data-action="edit"
-                                                onClick={() => {
-                                                    setConfirming(null);
-                                                    setEditing({
-                                                        id: message.id,
-                                                        body: decodeMentions(message.body, members),
-                                                    });
-                                                }}
-                                                className="rounded-md p-1.5 text-ink-muted hover:bg-wash hover:text-ink"
-                                            >
-                                                <Icon name="edit" size={15} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                aria-label="Delete message"
-                                                title="Delete message"
-                                                data-action="delete"
-                                                onClick={() => setConfirming(message.id)}
-                                                className="rounded-md p-1.5 text-ink-muted hover:bg-wash hover:text-danger"
-                                            >
-                                                <Icon name="trash" size={15} />
-                                            </button>
+                                            {canReact && (
+                                                <button
+                                                    type="button"
+                                                    aria-label="Add reaction"
+                                                    title="Add reaction"
+                                                    aria-expanded={picking === message.id}
+                                                    onClick={() =>
+                                                        setPicking(picking === message.id ? null : message.id)
+                                                    }
+                                                    className="rounded-md p-1.5 text-ink-muted hover:bg-wash hover:text-ink"
+                                                >
+                                                    <Icon name="smile" size={15} />
+                                                </button>
+                                            )}
+                                            {!threaded && (
+                                                <button
+                                                    type="button"
+                                                    aria-label="Reply in thread"
+                                                    title="Reply in thread"
+                                                    data-action="reply"
+                                                    onClick={() => onOpenThread(message)}
+                                                    className="rounded-md p-1.5 text-ink-muted hover:bg-wash hover:text-ink"
+                                                >
+                                                    <Icon name="message" size={15} />
+                                                </button>
+                                            )}
+                                            {mine && (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        aria-label="Edit message"
+                                                        title="Edit message"
+                                                        data-action="edit"
+                                                        onClick={() => {
+                                                            setConfirming(null);
+                                                            setEditing({
+                                                                id: message.id,
+                                                                body: decodeMentions(message.body, members),
+                                                            });
+                                                        }}
+                                                        className="rounded-md p-1.5 text-ink-muted hover:bg-wash hover:text-ink"
+                                                    >
+                                                        <Icon name="edit" size={15} />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        aria-label="Delete message"
+                                                        title="Delete message"
+                                                        data-action="delete"
+                                                        onClick={() => setConfirming(message.id)}
+                                                        className="rounded-md p-1.5 text-ink-muted hover:bg-wash hover:text-danger"
+                                                    >
+                                                        <Icon name="trash" size={15} />
+                                                    </button>
+                                                </>
+                                            )}
                                         </>
+                                    )}
+                                    {picking === message.id && (
+                                        <EmojiPicker
+                                            emoji={emoji}
+                                            onClose={() => setPicking(null)}
+                                            onPick={(glyph) => {
+                                                setPicking(null);
+                                                onToggleReaction(message, glyph);
+                                            }}
+                                        />
                                     )}
                                 </div>
                             )}

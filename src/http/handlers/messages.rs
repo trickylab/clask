@@ -28,9 +28,7 @@ pub async fn index(
 
     let messages = Message::page(channel.id, history.before, history.limit).await?;
 
-    Ok(Json(
-        messages.iter().map(|message| message.view(&message.user)).collect(),
-    ))
+    Ok(Json(Message::views(&messages).await?))
 }
 
 pub async fn store(
@@ -67,7 +65,7 @@ pub async fn update(
     })
     .await?;
 
-    let view = message.view(&user);
+    let view = message.hydrated(&user).await?;
     publish(MessageUpdated { message: view.clone() }.dispatch()).await;
 
     Ok(Json(view))
@@ -86,16 +84,20 @@ pub async fn destroy(Authenticated(user): Authenticated<User>, mut message: Mess
         MessageDeleted {
             id: message.id,
             channel_id: message.channel_id,
+            parent_id: message.parent_id,
         }
         .dispatch(),
     )
     .await;
+    if let Some(root_id) = message.parent_id {
+        crate::http::handlers::replies::announce(root_id, message.channel_id).await;
+    }
 
     Ok(NoContent)
 }
 
 // The row is already saved; failing the request would make the client resend and duplicate...
-async fn publish(dispatch: impl Future<Output = laravel::Result<()>>) {
+pub async fn publish(dispatch: impl Future<Output = laravel::Result<()>>) {
     if let Err(error) = dispatch.await {
         let cause = error.chain().map(ToString::to_string).collect::<Vec<_>>().join(": ");
         tracing::warn!(cause, "message broadcast failed");

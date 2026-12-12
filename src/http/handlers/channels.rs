@@ -46,11 +46,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, channel: Channel) ->
         ChannelMember::mark_read_to_newest(channel.id, user.id).await?;
     }
     let members = channel.members().await?;
-    let messages: Vec<MessageView> = Message::page(channel.id, None, Message::PAGE_SIZE)
-        .await?
-        .iter()
-        .map(|message| message.view(&message.user))
-        .collect();
+    let messages: Vec<MessageView> =
+        Message::views(&Message::page(channel.id, None, Message::PAGE_SIZE).await?).await?;
 
     Ok(inertia::render(
         "channels/Show",

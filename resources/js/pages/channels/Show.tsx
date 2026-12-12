@@ -1,15 +1,17 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 
 import Composer from '../../components/Composer';
 import Icon from '../../components/Icon';
 import MessageList from '../../components/MessageList';
+import ThreadPanel from '../../components/ThreadPanel';
 import AppShell from '../../layouts/AppShell';
 import { useChannelRealtime } from '../../hooks/useChannelRealtime';
 import { api } from '../../lib/api';
-import { mergeById, reconcile, replaceById } from '../../lib/messages';
+import { mergeById, reconcile } from '../../lib/messages';
+import { editedText, patchById, threadReduce } from '../../lib/thread';
 import ChannelMembers from '../../components/ChannelMembers';
-import type { Channel, Member, Message, Shared } from '../../types';
+import type { Channel, Member, Message, Reaction, Shared } from '../../types';
 
 interface Props {
     channel: Channel;
@@ -26,8 +28,10 @@ export default function Show(props: Props) {
 }
 
 function ChannelView({ channel, isMember, messages: newestFirst, channelMembers }: Props) {
-    const { user, members: everyone, isAdmin } = usePage<Shared>().props;
+    const { user, members: everyone, isAdmin, emoji } = usePage<Shared>().props;
     const [panel, setPanel] = useState(false);
+    const [thread, dispatch] = useReducer(threadReduce, null);
+    const [threadReload, setThreadReload] = useState(0);
     const [editingTopic, setEditingTopic] = useState(false);
     const [topic, setTopic] = useState(channel.topic ?? '');
     const [topicError, setTopicError] = useState<string | null>(null);
@@ -44,13 +48,55 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
     }
     const [messages, setMessages] = useState<Message[]>(() => [...newestFirst].reverse());
     const [canLoadOlder, setCanLoadOlder] = useState(newestFirst.length === PAGE_SIZE);
-    const [loadError, setLoadError] = useState(false);
+    const [loadError, setLoadError] = useState<string | false>(false);
+
+    // Replies live in the thread panel, never in the channel timeline; their count arrives as its own event.
+    const created = (message: Message) => {
+        if (message.parentId) dispatch({ type: 'created', message });
+        else setMessages((current) => mergeById(current, [message]));
+    };
+    const edited = (message: Message) => {
+        setMessages((current) => patchById(current, message.id, editedText(message)));
+        dispatch({ type: 'updated', message });
+    };
+    const deleted = (id: number, parentId: number | null) => {
+        if (!parentId) setMessages((current) => current.filter((m) => m.id !== id));
+        dispatch({ type: 'deleted', id, parentId });
+    };
+    const reacted = (messageId: number, reactions: Reaction[]) => {
+        setMessages((current) => patchById(current, messageId, { reactions }));
+        dispatch({ type: 'reactions', messageId, reactions });
+    };
+
+    async function toggleReaction(message: Message, glyph: string) {
+        const mine = message.reactions.find((r) => r.emoji === glyph)?.userIds.includes(user.id) ?? false;
+        try {
+            const reactions = await api<Reaction[]>(
+                mine ? 'DELETE' : 'POST',
+                mine
+                    ? `/messages/${message.id}/reactions/${encodeURIComponent(glyph)}`
+                    : `/messages/${message.id}/reactions`,
+                mine ? undefined : { emoji: glyph },
+            );
+            reacted(message.id, reactions);
+        } catch (e) {
+            setLoadError(e instanceof Error ? e.message : 'Could not react');
+        }
+    }
 
     const status = useChannelRealtime(channel.id, {
-        onCreated: (message) => setMessages((current) => mergeById(current, [message])),
-        onUpdated: (message) => setMessages((current) => replaceById(current, message)),
-        onDeleted: (id) => setMessages((current) => current.filter((m) => m.id !== id)),
-        onReconnected: () => void backfill(),
+        onCreated: created,
+        onUpdated: edited,
+        onDeleted: deleted,
+        onReactions: reacted,
+        onReplies: (messageId, replyCount, lastReplyAt) => {
+            setMessages((current) => patchById(current, messageId, { replyCount, lastReplyAt }));
+            dispatch({ type: 'replies', messageId, replyCount, lastReplyAt });
+        },
+        onReconnected: () => {
+            void backfill();
+            setThreadReload((n) => n + 1);
+        },
     });
 
     async function backfill() {
@@ -59,7 +105,7 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
             setMessages((current) => reconcile(current, newest, PAGE_SIZE));
             setLoadError(false);
         } catch {
-            setLoadError(true);
+            setLoadError('Could not load messages. Check your connection and try again.');
         }
     }
 
@@ -76,13 +122,13 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
             setCanLoadOlder(page.length === PAGE_SIZE);
             setLoadError(false);
         } catch {
-            setLoadError(true);
+            setLoadError('Could not load messages. Check your connection and try again.');
         }
     }
 
     return (
         <div className="flex min-h-0 flex-1">
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className={`min-h-0 min-w-0 flex-1 flex-col ${thread || panel ? 'hidden md:flex' : 'flex'}`}>
                 <Head title={`#${channel.name}`} />
                 <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line py-2 pr-5 pl-14 md:pl-5">
                     <h1 className="flex shrink-0 items-center gap-1.5 text-lg font-black">
@@ -139,7 +185,10 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
                         type="button"
                         aria-label="Members"
                         aria-expanded={panel}
-                        onClick={() => setPanel((open) => !open)}
+                        onClick={() => {
+                            dispatch({ type: 'close' });
+                            setPanel((open) => !open);
+                        }}
                         className="ml-auto flex shrink-0 items-center gap-1.5 rounded-md border border-line px-2 py-1 text-sm hover:bg-wash"
                     >
                         <Icon name="users" size={14} />
@@ -153,25 +202,32 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
                 )}
                 {loadError && (
                     <p role="alert" className="bg-danger-bg px-5 py-1 text-sm text-danger">
-                        Could not load messages. Check your connection and try again.
+                        {loadError}
                     </p>
                 )}
                 <MessageList
                     messages={messages}
                     currentUserId={user.id}
                     members={everyone}
+                    emoji={emoji}
+                    canReact={isMember}
+                    openThreadId={thread?.root.id ?? null}
+                    onToggleReaction={(message, glyph) => void toggleReaction(message, glyph)}
+                    onOpenThread={(message) => {
+                        setPanel(false);
+                        dispatch({ type: 'open', root: message });
+                    }}
                     canLoadOlder={canLoadOlder}
                     onLoadOlder={() => void loadOlder()}
-                    onEdited={(edited) =>
-                        setMessages((current) => current.map((m) => (m.id === edited.id ? edited : m)))
-                    }
-                    onDeleted={(id) => setMessages((current) => current.filter((m) => m.id !== id))}
+                    onEdited={edited}
+                    onDeleted={(id) => deleted(id, null)}
                 />
                 {isMember ? (
                     <Composer
-                        channelName={channel.name}
+                        url={`/channels/${channel.name}/messages`}
+                        label={`Message #${channel.name}`}
                         members={everyone}
-                        onSent={(message) => setMessages((current) => mergeById(current, [message]))}
+                        onSent={created}
                     />
                 ) : (
                     <div className="flex items-center justify-between gap-3 border-t border-line bg-wash px-5 py-3">
@@ -186,6 +242,23 @@ function ChannelView({ channel, isMember, messages: newestFirst, channelMembers 
                     </div>
                 )}
             </div>
+            {thread && (
+                <ThreadPanel
+                    thread={thread}
+                    me={user.id}
+                    members={everyone}
+                    emoji={emoji}
+                    canReact={isMember}
+                    reload={threadReload}
+                    onLoaded={(root, replies) => dispatch({ type: 'loaded', root, replies })}
+                    onFailed={() => setLoadError('Could not load the thread.')}
+                    onSent={created}
+                    onEdited={edited}
+                    onDeleted={(id) => deleted(id, id === thread.root.id ? null : thread.root.id)}
+                    onToggleReaction={(message, glyph) => void toggleReaction(message, glyph)}
+                    onClose={() => dispatch({ type: 'close' })}
+                />
+            )}
             {panel && (
                 <ChannelMembers
                     channelName={channel.name}

@@ -6,7 +6,15 @@ export interface Message {
     body: string;
     editedAt: string | null;
     createdAt: string;
-    parentId?: number | null;
+    parentId: number | null;
+    reactions: Reaction[];
+    replyCount: number;
+    lastReplyAt: string | null;
+}
+
+export interface Reaction {
+    emoji: string;
+    userIds: number[];
 }
 
 export interface Channel {
@@ -26,6 +34,7 @@ export type Shared = {
     user: { id: number; name: string };
     workspace: string | null;
     isAdmin: boolean;
+    emoji: string[];
     members: Member[];
     channels: { id: number; name: string; isPrivate: boolean }[];
     status: string | null;
