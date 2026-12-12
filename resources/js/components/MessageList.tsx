@@ -18,6 +18,8 @@ interface Props {
 }
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+// The 36px gutter fits "11:21" but not "11:21 AM".
+const shortTime = (iso: string) => time(iso).replace(/\s?[AP]M$/i, '');
 
 export default function MessageList({
     messages,
@@ -104,9 +106,10 @@ export default function MessageList({
                                 {grouped ? (
                                     <time
                                         dateTime={message.createdAt}
-                                        className="hidden pt-1 text-right text-[11px] text-ink-muted group-hover:block"
+                                        title={time(message.createdAt)}
+                                        className="hidden pt-1 text-right text-[11px] whitespace-nowrap text-ink-muted group-hover:block"
                                     >
-                                        {time(message.createdAt)}
+                                        {shortTime(message.createdAt)}
                                     </time>
                                 ) : (
                                     <Avatar userId={message.userId} name={message.userName} />

@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 
 import Avatar from '../components/Avatar';
 import Icon from '../components/Icon';
@@ -24,6 +24,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const [name, setName] = useState('');
     const [isPrivate, setIsPrivate] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const close = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false);
+        document.addEventListener('keydown', close);
+        return () => document.removeEventListener('keydown', close);
+    }, [open]);
 
     function createChannel() {
         router.post(
