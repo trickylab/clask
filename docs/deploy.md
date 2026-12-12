@@ -65,7 +65,7 @@ Deploy and upgrade: `docker compose pull && docker compose up -d`.
 
 ## Backup and restore
 
-State lives in two volumes: `pgdata` (everything today) and `uploads` (`/app/storage/app`, empty until file uploads ship).
+State lives in two volumes: `pgdata` (everything today) and `uploads` (`/app/storage/app`, message attachments).
 
 ```sh
 # backup
@@ -126,4 +126,4 @@ Set `CLASK_HTTP_PORT` / `CLASK_HTTPS_PORT` (defaults 80/443) when something else
 - Reverb runs as one process with in-memory state: no horizontal scaling and connected clients reconnect on restart (the UI backfills missed messages). Fine for the intended ≤100 users.
 - Broadcasts are published synchronously from the request; if Reverb is down the message is still saved and a warning is logged.
 - No email: invites are links you hand over yourself.
-- Uploads are not implemented yet; the `uploads` volume is reserved.
+- Attachments are capped at 10 MB each (10 per message), served only through the app after a session check, and never deleted: unsent uploads and files of deleted messages stay on the `uploads` volume. Back it up with the recipe above and watch its size.
