@@ -35,4 +35,22 @@ test('admin posts in #general and an invited teammate sees it live', async ({ br
 
     await expect(admin.getByRole('list', { name: 'Messages' }).getByText('hello')).toBeVisible();
     await expect(teammate.getByRole('list', { name: 'Messages' }).getByText('hello')).toBeVisible({ timeout: 2000 });
+
+    // A file goes through the real image: upload volume writable, body limit, session-checked download.
+    await admin.locator('input[type=file]').setInputFiles({
+        name: 'notes.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('quarterly numbers'),
+    });
+    await expect(admin.getByRole('list', { name: 'Files to send' }).getByText('17 B')).toBeVisible();
+    await admin.getByRole('button', { name: 'Send message' }).click();
+    const chip = teammate.getByRole('list', { name: 'Attachments' }).getByRole('link', { name: /notes\.txt/ });
+    await expect(chip).toBeVisible({ timeout: 2000 });
+    const download = await teammate.request.get(String(await chip.getAttribute('href')));
+    expect(download.status()).toBe(200);
+    expect(await download.text()).toBe('quarterly numbers');
+    expect(download.headers()['content-disposition']).toContain('attachment');
+
+    await teammate.goto('/search?q=hello');
+    await expect(teammate.getByRole('list', { name: 'Results' }).getByText('hello')).toBeVisible();
 });

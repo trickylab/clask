@@ -26,3 +26,21 @@ impl Workspace {
             .await
     }
 }
+
+impl Workspace {
+    pub async fn members(&self) -> laravel::Result<Vec<WorkspaceMember>> {
+        WorkspaceMember::query()
+            .with(WorkspaceMember::user)
+            .filter(WorkspaceMember::workspace_id.eq(self.id))
+            .order_by(WorkspaceMember::id)
+            .get()
+            .await
+    }
+
+    pub async fn has_member(&self, user_id: u64) -> laravel::Result<bool> {
+        WorkspaceMember::query()
+            .filter(WorkspaceMember::workspace_id.eq(self.id) & WorkspaceMember::user_id.eq(user_id))
+            .exists()
+            .await
+    }
+}

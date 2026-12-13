@@ -288,3 +288,26 @@ async fn leading_whitespace_in_a_body_survives(app: Application) -> laravel::Res
 
     Ok(())
 }
+
+#[laravel::test]
+async fn an_admin_cannot_moderate_what_they_cannot_see(app: Application) -> laravel::Result<()> {
+    let room = support::room().await?;
+    let admin = support::admin_of(&room.workspace).await?;
+    let secret = support::channel(&room.workspace, "secret", true, &room.member).await?;
+    support::join(&secret, &room.member).await?;
+    let hidden = support::message(&secret, &room.member, "private words").await?;
+
+    app.delete(format!("/messages/{}", hidden.id))
+        .acting_as(&admin)
+        .await
+        .assert_forbidden();
+    app.patch("/channels/secret")
+        .from("/channels/secret")
+        .acting_as(&admin)
+        .json(json!({ "topic": "hijack" }))
+        .await
+        .assert_forbidden();
+    assert!(Message::find_or_fail(hidden.id).await?.deleted_at.is_none());
+
+    Ok(())
+}
